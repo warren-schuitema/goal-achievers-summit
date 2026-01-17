@@ -14,6 +14,9 @@ import SpeakersPage from "@/pages/speakers";
 import ContactPage from "@/pages/contact";
 import PartnershipsPage from "@/pages/partnerships";
 import SpeakPage from "@/pages/speak";
+import ExhibitPage from "@/pages/exhibit";
+import VendorPage from "@/pages/vendor";
+import SponsorPage from "@/pages/sponsor";
 import LoginPage from "@/pages/login";
 import SpeakerHubDashboard from "@/pages/speaker-hub/index";
 import AdminDashboard from "@/pages/admin/index";
@@ -30,9 +33,9 @@ function Router() {
       <Route path="/contact" component={ContactPage} />
       <Route path="/partnerships" component={PartnershipsPage} />
       <Route path="/speak" component={SpeakPage} />
-      <Route path="/exhibit" component={SpeakPage} />
-      <Route path="/vendor" component={SpeakPage} />
-      <Route path="/sponsor" component={SpeakPage} />
+      <Route path="/exhibit" component={ExhibitPage} />
+      <Route path="/vendor" component={VendorPage} />
+      <Route path="/sponsor" component={SponsorPage} />
       <Route path="/login" component={LoginPage} />
       <Route path="/speaker-hub" component={SpeakerHubDashboard} />
       <Route path="/speaker-hub/:page" component={SpeakerHubDashboard} />
