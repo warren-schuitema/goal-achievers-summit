@@ -169,7 +169,7 @@ export default function EventDetailPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <MapPin className="h-5 w-5 text-gold-dark dark:text-gold" />
-                  <span>{event.venue}</span>
+                  <span>{event.city}, {event.state}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Users className="h-5 w-5 text-gold-dark dark:text-gold" />
@@ -203,20 +203,12 @@ export default function EventDetailPage() {
                   <dd className="font-medium">{event.city}, {event.state}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Venue</dt>
-                  <dd className="font-medium">{event.venue}</dd>
-                </div>
-                <div className="flex justify-between">
                   <dt className="text-muted-foreground">Duration</dt>
                   <dd className="font-medium">{isMain ? "2 Days" : "1 Day"}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">Time</dt>
                   <dd className="font-medium">9:00 AM - 4:00 PM</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Early Bird</dt>
-                  <dd className="font-bold text-gold-dark dark:text-gold">${event.earlyBirdPrice}</dd>
                 </div>
               </dl>
             </Card>
