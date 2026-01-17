@@ -8,6 +8,7 @@ import {
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
+import { sendApplicationNotification, sendApplicationConfirmation } from "./email";
 
 declare module "express-session" {
   interface SessionData {
@@ -473,7 +474,50 @@ export async function registerRoutes(
         status: "pending",
       });
       
+      // Validate that selectedEvents is present and non-empty
+      const selectedEventsNormalized = validatedData.selectedEvents?.trim();
+      if (!selectedEventsNormalized || selectedEventsNormalized.length === 0) {
+        return res.status(400).json({ error: "At least one event must be selected" });
+      }
+      
       const application = await storage.createApplication(validatedData);
+
+      // Send email notifications asynchronously (don't block the response)
+      // selectedEventsNormalized is guaranteed non-empty at this point due to validation above
+      const emailData = {
+        firstName: validatedData.firstName,
+        lastName: validatedData.lastName,
+        email: validatedData.email,
+        phone: validatedData.phone || undefined,
+        company: validatedData.company || undefined,
+        title: validatedData.title || undefined,
+        website: validatedData.website || undefined,
+        bio: validatedData.bio || undefined,
+        socialLinks: validatedData.socialLinks || undefined,
+        message: validatedData.message || undefined,
+        selectedEvents: selectedEventsNormalized,
+        applicationType: validatedData.applicationType as "speaker" | "exhibitor" | "vendor" | "partner",
+      };
+
+      // Send both emails in parallel using a detached async handler
+      // This doesn't block the response but properly handles any errors
+      void (async () => {
+        try {
+          const results = await Promise.all([
+            sendApplicationNotification(emailData),
+            sendApplicationConfirmation(emailData),
+          ]);
+          
+          if (!results[0] || !results[1]) {
+            console.error(`[EMAIL ALERT] Application email delivery incomplete for ${emailData.email}: notification=${results[0]}, confirmation=${results[1]}`);
+          } else {
+            console.log(`Application emails sent successfully for ${emailData.email}`);
+          }
+        } catch (err) {
+          console.error(`[EMAIL ALERT] Critical error sending application emails for ${validatedData.email}:`, err);
+        }
+      })();
+
       res.status(201).json(application);
     } catch (error) {
       if (error instanceof z.ZodError) {

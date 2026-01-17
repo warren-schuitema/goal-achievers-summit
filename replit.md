@@ -89,8 +89,11 @@ shared/           # Shared code between client/server
 - **stripe-replit-sync**: Manages Stripe webhook endpoints automatically
 - Credentials fetched via Replit Connectors API
 
-### Email (Planned)
-- **Nodemailer**: Listed in dependencies for transactional emails
+### Email
+- **Resend**: Transactional email service for application notifications
+- Sends notification emails to owners (phil@, info@, warren@goalachieverssummit.com) when applications are submitted
+- Sends confirmation emails to applicants thanking them for applying
+- Uses `RESEND_API_KEY` environment variable (stored as secret)
 
 ### Frontend Libraries
 - **Radix UI**: Accessible component primitives
