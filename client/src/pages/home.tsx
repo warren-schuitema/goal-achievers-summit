@@ -8,7 +8,7 @@ import { FeatureCard } from "@/components/ui/feature-card";
 import { TestimonialCard } from "@/components/ui/testimonial-card";
 import { SpeakerCard } from "@/components/ui/speaker-card";
 import { events2026 } from "@/lib/constants";
-import heroImage from "@assets/Facebook_Cover_Image_1768681700820.png";
+import heroImage from "@assets/Regional_Announcement_1768684428398.jpg";
 
 const features = [
   {

@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { MainLayout } from "@/components/layout/main-layout";
 import { SectionHeader } from "@/components/ui/section-header";
+import venueExterior from "@assets/Doubletreen_outside_daytime_shot_1768684428399.webp";
+import venuePool from "@assets/12_Pool_view_west_at_Dusk_1768684428398.webp";
 
 const values = [
   {
@@ -40,16 +42,21 @@ const audience = [
 export default function AboutPage() {
   return (
     <MainLayout>
-      <section className="py-20 md:py-32 bg-gradient-to-b from-muted/50 to-background">
-        <div className="max-w-7xl mx-auto px-6 md:px-8">
-          <div className="max-w-3xl mx-auto text-center">
-            <p className="text-gold-dark dark:text-gold text-sm font-semibold tracking-wider uppercase mb-4">
+      <section className="relative py-20 md:py-32 overflow-hidden">
+        <div
+          className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url(${venueExterior})` }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/50 to-black/70" />
+        <div className="relative z-10 max-w-7xl mx-auto px-6 md:px-8">
+          <div className="max-w-3xl mx-auto text-center text-white">
+            <p className="text-gold text-sm font-semibold tracking-wider uppercase mb-4">
               About the Summit
             </p>
             <h1 className="text-4xl md:text-6xl font-bold font-display leading-tight mb-6">
               From Vision to Victory
             </h1>
-            <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
+            <p className="text-lg md:text-xl text-white/80 leading-relaxed">
               The Goal Achievers Summit is a high-impact, transformational experience designed 
               to equip growth-minded individuals with the mindset, strategies, and relationships 
               needed to move from clarity to execution.
@@ -172,18 +179,26 @@ export default function AboutPage() {
                 </Link>
               </div>
             </div>
-            <div className="bg-gradient-to-br from-gold/10 to-gold-dark/10 rounded-2xl p-8">
-              <blockquote className="space-y-4">
-                <p className="text-lg italic text-muted-foreground leading-relaxed">
-                  "Whether you attend one regional summit or join us at every stop, each gathering 
-                  is designed to prepare hearts, sharpen vision, and strengthen leadership—all 
-                  leading to a powerful commissioning moment in Orlando."
-                </p>
-                <p className="font-semibold">
-                  This is your year. This is your moment.
-                  <span className="text-gold-dark dark:text-gold"> This is the Goal Achievers Summit.</span>
-                </p>
-              </blockquote>
+            <div className="relative rounded-2xl overflow-hidden">
+              <img 
+                src={venuePool} 
+                alt="Orlando venue pool at dusk" 
+                className="w-full h-64 object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+              <div className="absolute bottom-0 left-0 right-0 p-6">
+                <blockquote className="space-y-3 text-white">
+                  <p className="text-base italic leading-relaxed">
+                    "Whether you attend one regional summit or join us at every stop, each gathering 
+                    is designed to prepare hearts, sharpen vision, and strengthen leadership—all 
+                    leading to a powerful commissioning moment in Orlando."
+                  </p>
+                  <p className="font-semibold text-sm">
+                    This is your year. This is your moment.
+                    <span className="text-gold"> This is the Goal Achievers Summit.</span>
+                  </p>
+                </blockquote>
+              </div>
             </div>
           </div>
         </div>

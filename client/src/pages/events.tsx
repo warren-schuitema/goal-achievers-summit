@@ -5,6 +5,8 @@ import { MainLayout } from "@/components/layout/main-layout";
 import { SectionHeader } from "@/components/ui/section-header";
 import { EventCard } from "@/components/ui/event-card";
 import { events2026 } from "@/lib/constants";
+import orlandoBanner from "@assets/GOALACHIEVERS26_Orlando_1768684333145.png";
+import venueAerial from "@assets/AERIAL_VIEW__TOWER___LAGOON_POOL__SUNSET__1768684428400.webp";
 
 export default function EventsPage() {
   const regionalEvents = events2026.filter((e) => e.type === "regional");
@@ -48,7 +50,7 @@ export default function EventsPage() {
       </section>
 
       {mainEvent && (
-        <section className="py-16 md:py-24 bg-gradient-to-b from-gold/5 to-background">
+        <section className="py-16 md:py-24">
           <div className="max-w-7xl mx-auto px-6 md:px-8">
             <SectionHeader
               title="The Main Event"
@@ -57,20 +59,51 @@ export default function EventsPage() {
               className="mb-12"
             />
 
-            <div className="max-w-4xl mx-auto">
-              <EventCard {...mainEvent} />
+            <div className="max-w-5xl mx-auto mb-8">
+              <div className="relative rounded-2xl overflow-hidden">
+                <img 
+                  src={orlandoBanner} 
+                  alt="Goal Achievers Summit Orlando 2026 - December 29-30" 
+                  className="w-full h-auto"
+                />
+              </div>
             </div>
 
-            <div className="text-center mt-12">
-              <p className="text-muted-foreground mb-4">
-                Attended a regional event? You may qualify for special pricing.
+            <div className="max-w-4xl mx-auto relative rounded-2xl overflow-hidden">
+              <div
+                className="absolute inset-0 bg-cover bg-center"
+                style={{ backgroundImage: `url(${venueAerial})` }}
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/60 to-black/40" />
+              <div className="relative z-10 p-8 md:p-12 text-white">
+                <div className="max-w-xl">
+                  <p className="text-gold text-sm font-semibold tracking-wider uppercase mb-2">
+                    December 29-30, 2026
+                  </p>
+                  <h3 className="text-2xl md:text-3xl font-bold font-display mb-4">
+                    Orlando, Florida
+                  </h3>
+                  <p className="text-white/80 mb-6">
+                    Join us at the beautiful DoubleTree by Hilton at SeaWorld for the culminating 
+                    2-day international gathering. Experience world-class speakers, transformational 
+                    sessions, and connect with goal achievers from across the nation.
+                  </p>
+                  <div className="flex flex-wrap gap-4">
+                    <Link href={`/events/${mainEvent.slug}`}>
+                      <Button className="gap-2 bg-gold hover:bg-gold/90 text-foreground" data-testid="button-orlando-register">
+                        Register for Orlando
+                        <ArrowRight className="h-4 w-4" />
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="text-center mt-8">
+              <p className="text-muted-foreground">
+                Attended a regional event? You may qualify for special $297 pricing.
               </p>
-              <Link href={`/events/${mainEvent.slug}`}>
-                <Button className="gap-2 bg-gold-dark hover:bg-gold-dark/90 text-white" data-testid="button-orlando-register">
-                  Learn More About Orlando
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </Link>
             </div>
           </div>
         </section>
