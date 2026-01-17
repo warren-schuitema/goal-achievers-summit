@@ -1,0 +1,90 @@
+You are building the new Goal Achievers Summit website + ticketing + portals, replacing Softr + SmartSuite CRM workflows.
+
+C) CONTEXT (starting point)
+- Project: Goal Achievers Summit website rebuild + internal CRM-lite + Stripe ticketing + partner portals.
+- Tech constraints: Build inside Replit using Next.js (React) and Supabase (Postgres + Auth). Minimize outside services. Store secrets in Replit Secrets.
+- Existing site pages and portal structure to mirror:
+  - Main site pages: Home, About, Registration, Agenda, Hotel, Speakers, Speak at Summit, Partnerships, Exhibitors, Contact, Login.
+  - Speaker Hub portal pages: Speaker Registration, Your Schedule, Updates, Speaker Bundle, Credited Tickets, Promotional Assets, Your Presentation.
+- 2026 events schedule:
+  - Regional (one-day): Denver (May 8, 2026), Dallas (June 19, 2026), Chicago (July 31, 2026), Phoenix/Scottsdale (Sept 18, 2026), Seattle (Oct 23, 2026), Atlanta (Dec 4, 2026).
+  - Main event: Orlando (Dec 29–30, 2026).
+- Ticket pricing rules (Stripe checkout owned by us):
+  - Regional event: Early Bird $297, Regular $497.
+  - Orlando 2-day: Early Bird $497, Regular $997.
+  - Orlando “regional attendee” special price: $297 (restricted to qualified users).
+- Roles and access:
+  - Admin Team: Owner + invited admins. Admins can manage events, pages, users, assets, codes, and reporting.
+  - Speakers: Full Speaker Hub portal (all pages above).
+  - Exhibitors, Vendors, Partners/Sponsors: Portal access limited to Promotional Materials (assets + copy).
+- Speaker program rules:
+  - Speaker has a unique code/affiliate identifier.
+  - Code behavior:
+    1) It reveals a hidden “included ticket” allocation that was effectively pre-paid by the speaker: 15 tickets for regional events, 25 tickets for Orlando.
+    2) After included tickets are used up, purchases still attribute (“influenced registrants”) to that speaker for post-event payout tracking.
+  - Payout logic: tiered payouts based on influenced registrants:
+    - 30+ registrants => $3,200
+    - 50 registrants => $5,525
+    - 75 registrants => $9,200
+    - 100 registrants => $12,500
+  - Track everything needed to reconcile after the event.
+
+O) OBJECTIVE (destination)
+Deliver a production-ready web app that:
+1) Publishes the marketing site and a page per 2026 event (regional + Orlando) with agenda, speaker lineup, ticket purchase flow, and hotel link(s).
+2) Accepts applications via forms for Speakers, Exhibitors, Vendors, Partners/Sponsors, and routes them into an admin review queue.
+3) Supports role-based login and portals:
+   - Speakers: full hub with schedule, updates, bundle tracking, credited tickets, promo assets, and presentation submission.
+   - Exhibitors/Vendors/Partners: promo assets portal.
+4) Runs Stripe checkout for all ticket products and enforces the pricing rules above.
+5) Implements speaker attribution and “included ticket allocation” logic with strict limits per event (15/25), plus ongoing attribution after the allocation is exhausted.
+6) Produces admin dashboards for managing events, users, roles, applications, speaker codes, assets, and reporting.
+
+M) MODE (become this expert)
+Act as a senior product engineer + architect who has built multi-event ticketing systems with Stripe, Next.js, Supabase/Postgres, and RBAC portals. You are security-conscious, detail-oriented, and you ship working software with clean structure.
+
+P) PROGRESS (winning conditions)
+We are winning when:
+- An admin can create/edit an event, set dates/prices, publish it, and see it live.
+- A user can purchase tickets via Stripe; confirmation is recorded in Supabase.
+- A speaker code reliably:
+  - unlocks the included-ticket checkout path and caps it at 15 (regional) or 25 (Orlando),
+  - then continues to attribute later purchases to the speaker.
+- Speakers can log in and see their bundle usage, credited tickets, and promotional assets.
+- Non-speaker partner roles can log in and access promotional materials.
+- Admin can export a reconciliation report after the event showing influenced registrants per speaker and which payout tier they hit.
+- Basic security is in place: RBAC, row-level access controls, audit logs for admin actions, no sensitive keys in client-side code.
+
+A) ASSETS (deliverables I want in my hands)
+Deliver all of the following:
+1) A short architecture + data model doc (tables, relationships, auth + RBAC approach, Stripe integration approach).
+2) A Supabase schema/migrations + seed data for:
+   - events, ticket_products/prices, users/roles, applications, speakers, codes, allocations, purchases, attribution, assets.
+3) A working Next.js app with:
+   - public pages matching the existing structure,
+   - event pages,
+   - application forms,
+   - login/signup,
+   - portals by role,
+   - admin dashboard.
+4) Stripe integration:
+   - product/price creation strategy,
+   - checkout session creation,
+   - webhook handling to confirm purchases,
+   - coupon/promo code logic (only if needed), otherwise implement code gating internally.
+5) Reporting:
+   - speaker influenced registrants by event,
+   - included-ticket usage,
+   - payout tier achieved.
+6) Import tools:
+   - a simple CSV import path for SmartSuite exports (at minimum: contacts, speakers, exhibitors/vendors/partners).
+7) A punch list of “next enhancements” that would increase reliability or revenue, staying within scope.
+
+SS) SPECIFICATIONS & STYLE (rules + feel)
+- Use Replit-friendly defaults. Keep setup simple and documented.
+- Prefer Supabase Auth + Row Level Security. Use server-side route handlers for privileged operations.
+- Do NOT invent legal text. Use placeholders where contract language would be required.
+- Code quality: clean folder structure, readable naming, minimal dependencies, clear README with setup steps.
+- Ask me only the minimum clarifying questions needed at the beginning (max 8). If info is missing, make a reasonable assumption, label it clearly, and proceed.
+- Include a final “Operator Guide” section: how an admin runs the system day to day.
+- Add anything else you believe is valuable and within scope to make this succeed.
