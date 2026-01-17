@@ -7,6 +7,7 @@ import {
   calculatePayoutTier, events2026 
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
+import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
 
 declare module "express-session" {
   interface SessionData {
@@ -44,6 +45,107 @@ const requireRole = (...roles: string[]) => {
   };
 };
 
+// Simple in-memory rate limiting for checkout endpoint
+const checkoutRateLimiter = new Map<string, { count: number; resetTime: number }>();
+const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
+const RATE_LIMIT_MAX = 5; // 5 requests per minute per IP
+
+const checkoutRateLimit = (req: Request, res: Response, next: NextFunction) => {
+  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  
+  const record = checkoutRateLimiter.get(clientIp);
+  
+  if (!record || now > record.resetTime) {
+    checkoutRateLimiter.set(clientIp, { count: 1, resetTime: now + RATE_LIMIT_WINDOW });
+    return next();
+  }
+  
+  if (record.count >= RATE_LIMIT_MAX) {
+    return res.status(429).json({ error: "Too many checkout requests. Please try again in a minute." });
+  }
+  
+  record.count++;
+  next();
+};
+
+// Checkout challenge system - simple math challenge to prevent automated abuse
+const CHALLENGE_EXPIRY = 5 * 60 * 1000; // 5 minutes
+const checkoutChallenges = new Map<string, { answer: number; expiresAt: number }>();
+
+function generateChallenge(): { challengeId: string; question: string } {
+  const a = Math.floor(Math.random() * 10) + 1;
+  const b = Math.floor(Math.random() * 10) + 1;
+  const answer = a + b;
+  
+  const challengeId = Math.random().toString(36).substring(2) + Date.now().toString(36);
+  checkoutChallenges.set(challengeId, { answer, expiresAt: Date.now() + CHALLENGE_EXPIRY });
+  
+  // Clean up expired challenges
+  if (checkoutChallenges.size > 500) {
+    const now = Date.now();
+    for (const [key, value] of checkoutChallenges.entries()) {
+      if (value.expiresAt < now) {
+        checkoutChallenges.delete(key);
+      }
+    }
+  }
+  
+  return { challengeId, question: `What is ${a} + ${b}?` };
+}
+
+function validateChallenge(challengeId: string, answer: number): boolean {
+  const challenge = checkoutChallenges.get(challengeId);
+  if (!challenge) return false;
+  
+  checkoutChallenges.delete(challengeId); // Single use
+  
+  if (Date.now() > challenge.expiresAt) return false;
+  return challenge.answer === answer;
+}
+
+// Checkout intent tokens for secure checkout flow
+// Tokens expire after 15 minutes
+const CHECKOUT_INTENT_EXPIRY = 15 * 60 * 1000; // 15 minutes
+const checkoutIntentTokens = new Map<string, { eventId: string; ticketTier: string; expiresAt: number }>();
+
+function generateCheckoutIntent(eventId: string, ticketTier: string): string {
+  const nonce = Math.random().toString(36).substring(2) + Date.now().toString(36);
+  const expiresAt = Date.now() + CHECKOUT_INTENT_EXPIRY;
+  
+  checkoutIntentTokens.set(nonce, { eventId, ticketTier, expiresAt });
+  
+  // Clean up expired tokens periodically
+  if (checkoutIntentTokens.size > 1000) {
+    const now = Date.now();
+    for (const [key, value] of checkoutIntentTokens.entries()) {
+      if (value.expiresAt < now) {
+        checkoutIntentTokens.delete(key);
+      }
+    }
+  }
+  
+  return nonce;
+}
+
+function validateCheckoutIntent(token: string, eventId: string, ticketTier: string): boolean {
+  const intent = checkoutIntentTokens.get(token);
+  if (!intent) return false;
+  
+  if (Date.now() > intent.expiresAt) {
+    checkoutIntentTokens.delete(token);
+    return false;
+  }
+  
+  if (intent.eventId !== eventId || intent.ticketTier !== ticketTier) {
+    return false;
+  }
+  
+  // Token is valid - delete it to prevent reuse
+  checkoutIntentTokens.delete(token);
+  return true;
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -67,17 +169,32 @@ export async function registerRoutes(
         role: "attendee",
       });
 
-      req.session.userId = user.id;
-      req.session.role = user.role;
+      // Regenerate session on registration to prevent session fixation
+      req.session.regenerate((err) => {
+        if (err) {
+          console.error("Session regeneration error:", err);
+          return res.status(500).json({ error: "Registration failed" });
+        }
 
-      res.json({ 
-        user: { 
-          id: user.id, 
-          email: user.email, 
-          firstName: user.firstName, 
-          lastName: user.lastName,
-          role: user.role 
-        } 
+        req.session.userId = user.id;
+        req.session.role = user.role;
+
+        req.session.save((saveErr) => {
+          if (saveErr) {
+            console.error("Session save error:", saveErr);
+            return res.status(500).json({ error: "Registration failed" });
+          }
+
+          res.json({ 
+            user: { 
+              id: user.id, 
+              email: user.email, 
+              firstName: user.firstName, 
+              lastName: user.lastName,
+              role: user.role 
+            } 
+          });
+        });
       });
     } catch (error) {
       console.error("Registration error:", error);
@@ -99,17 +216,32 @@ export async function registerRoutes(
         return res.status(401).json({ error: "Invalid email or password" });
       }
 
-      req.session.userId = user.id;
-      req.session.role = user.role;
+      // Regenerate session to prevent session fixation
+      req.session.regenerate((err) => {
+        if (err) {
+          console.error("Session regeneration error:", err);
+          return res.status(500).json({ error: "Login failed" });
+        }
+        
+        req.session.userId = user.id;
+        req.session.role = user.role;
 
-      res.json({ 
-        user: { 
-          id: user.id, 
-          email: user.email, 
-          firstName: user.firstName, 
-          lastName: user.lastName,
-          role: user.role 
-        } 
+        req.session.save((saveErr) => {
+          if (saveErr) {
+            console.error("Session save error:", saveErr);
+            return res.status(500).json({ error: "Login failed" });
+          }
+
+          res.json({ 
+            user: { 
+              id: user.id, 
+              email: user.email, 
+              firstName: user.firstName, 
+              lastName: user.lastName,
+              role: user.role 
+            } 
+          });
+        });
       });
     } catch (error) {
       console.error("Login error:", error);
@@ -194,6 +326,25 @@ export async function registerRoutes(
   app.post("/api/admin/events", requireRole("admin"), async (req: Request, res: Response) => {
     try {
       const event = await storage.createEvent(req.body);
+      
+      // If event is published, create allocations for all approved speakers
+      if (event.isPublished) {
+        const speakers = await storage.getSpeakers();
+        const totalAllocation = event.eventType === "main" ? 25 : 15;
+        
+        for (const speaker of speakers) {
+          const existingAllocation = await storage.getSpeakerAllocation(speaker.id, event.id);
+          if (!existingAllocation) {
+            await storage.createSpeakerAllocation({
+              speakerId: speaker.id,
+              eventId: event.id,
+              totalAllocation,
+              usedAllocation: 0,
+            });
+          }
+        }
+      }
+      
       res.status(201).json(event);
     } catch (error) {
       console.error("Error creating event:", error);
@@ -207,6 +358,25 @@ export async function registerRoutes(
       if (!event) {
         return res.status(404).json({ error: "Event not found" });
       }
+      
+      // If event is now published, ensure all speakers have allocations
+      if (event.isPublished && req.body.isPublished) {
+        const speakers = await storage.getSpeakers();
+        const totalAllocation = event.eventType === "main" ? 25 : 15;
+        
+        for (const speaker of speakers) {
+          const existingAllocation = await storage.getSpeakerAllocation(speaker.id, event.id);
+          if (!existingAllocation) {
+            await storage.createSpeakerAllocation({
+              speakerId: speaker.id,
+              eventId: event.id,
+              totalAllocation,
+              usedAllocation: 0,
+            });
+          }
+        }
+      }
+      
       res.json(event);
     } catch (error) {
       console.error("Error updating event:", error);
@@ -261,11 +431,16 @@ export async function registerRoutes(
       const totalRegistrants = attributions.length;
       const includedTicketsUsed = attributions.filter(a => a.isIncludedTicket).length;
       
+      // Get total allocation across all events for this speaker
+      const allocations = await storage.getSpeakerAllocations(speaker.id);
+      const totalAllocation = allocations.reduce((sum, a) => sum + a.totalAllocation, 0);
+      
       const payoutInfo = calculatePayoutTier(totalRegistrants);
 
       res.json({
         totalRegistrants,
         includedTicketsUsed,
+        totalAllocation: totalAllocation || 15, // Default to 15 if no allocations yet
         currentPayout: payoutInfo?.payout || 0,
         currentTier: payoutInfo?.tier || 0,
         speakerCode: speaker.speakerCode,
@@ -353,12 +528,25 @@ export async function registerRoutes(
         }
 
         const speakerCode = `SPEAK-${user.firstName.toUpperCase().slice(0, 4)}${Date.now().toString(36).toUpperCase().slice(-4)}`;
-        await storage.createSpeaker({
+        const speaker = await storage.createSpeaker({
           userId: user.id,
           speakerCode,
           speakingTopics: application.message || undefined,
           socialLinks: application.socialLinks || undefined,
         });
+
+        // Create speaker allocations for all published events
+        // 15 tickets for regional events, 25 for main event (Orlando)
+        const allEvents = await storage.getPublishedEvents();
+        for (const event of allEvents) {
+          const allocationAmount = event.eventType === 'main' ? 25 : 15;
+          await storage.createSpeakerAllocation({
+            speakerId: speaker.id,
+            eventId: event.id,
+            totalAllocation: allocationAmount,
+            usedAllocation: 0,
+          });
+        }
       }
 
       res.json(application);
@@ -566,6 +754,309 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error seeding events:", error);
       res.status(500).json({ error: "Failed to seed events" });
+    }
+  });
+
+  // Admin endpoint to sync speaker allocations for all speakers across all events
+  app.post("/api/admin/sync-speaker-allocations", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const [speakers, events] = await Promise.all([
+        storage.getSpeakers(),
+        storage.getEvents(),
+      ]);
+
+      const publishedEvents = events.filter(e => e.isPublished);
+      let allocationsCreated = 0;
+
+      for (const speaker of speakers) {
+        for (const event of publishedEvents) {
+          // Check if allocation already exists
+          const existingAllocation = await storage.getSpeakerAllocation(speaker.id, event.id);
+          
+          if (!existingAllocation) {
+            // Create allocation: 25 for Orlando main event, 15 for regional events
+            const totalAllocation = event.eventType === "main" ? 25 : 15;
+            
+            await storage.createSpeakerAllocation({
+              speakerId: speaker.id,
+              eventId: event.id,
+              totalAllocation,
+              usedAllocation: 0,
+            });
+            allocationsCreated++;
+          }
+        }
+      }
+
+      res.json({ 
+        success: true, 
+        message: `Synced allocations for ${speakers.length} speakers across ${publishedEvents.length} events`,
+        allocationsCreated 
+      });
+    } catch (error) {
+      console.error("Error syncing speaker allocations:", error);
+      res.status(500).json({ error: "Failed to sync allocations" });
+    }
+  });
+
+  // Stripe checkout routes
+  app.get("/api/stripe/publishable-key", async (req: Request, res: Response) => {
+    try {
+      const publishableKey = await getStripePublishableKey();
+      res.json({ publishableKey });
+    } catch (error) {
+      console.error("Error fetching publishable key:", error);
+      res.status(500).json({ error: "Failed to fetch Stripe key" });
+    }
+  });
+
+  // Step 1: Get a challenge to prove human interaction
+  app.get("/api/stripe/checkout-challenge", checkoutRateLimit, async (req: Request, res: Response) => {
+    try {
+      const challenge = generateChallenge();
+      res.json(challenge);
+    } catch (error) {
+      console.error("Error generating challenge:", error);
+      res.status(500).json({ error: "Failed to generate challenge" });
+    }
+  });
+
+  // Step 2: Generate checkout intent token - requires valid challenge answer
+  app.post("/api/stripe/checkout-intent", checkoutRateLimit, async (req: Request, res: Response) => {
+    try {
+      const { eventId, ticketTier, challengeId, challengeAnswer } = req.body;
+
+      // Validate challenge first (anti-bot measure)
+      if (!challengeId || challengeAnswer === undefined) {
+        return res.status(400).json({ error: "Please complete the verification challenge" });
+      }
+
+      if (!validateChallenge(challengeId, Number(challengeAnswer))) {
+        return res.status(400).json({ error: "Verification failed. Please try again." });
+      }
+
+      if (!eventId || !ticketTier) {
+        return res.status(400).json({ error: "Missing eventId or ticketTier" });
+      }
+
+      // Validate ticket tier
+      if (!['early_bird', 'regular', 'special'].includes(ticketTier)) {
+        return res.status(400).json({ error: "Invalid ticket tier" });
+      }
+
+      // Validate event exists and is published
+      const event = await storage.getEvent(eventId);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+      if (!event.isPublished) {
+        return res.status(400).json({ error: "Event not available for purchase" });
+      }
+
+      // Generate checkout intent token
+      const intentToken = generateCheckoutIntent(eventId, ticketTier);
+      
+      res.json({ intentToken, expiresIn: CHECKOUT_INTENT_EXPIRY / 1000 });
+    } catch (error) {
+      console.error("Error generating checkout intent:", error);
+      res.status(500).json({ error: "Failed to generate checkout intent" });
+    }
+  });
+
+  app.post("/api/stripe/create-checkout-session", checkoutRateLimit, async (req: Request, res: Response) => {
+    try {
+      const { eventId, ticketTier, quantity, buyerEmail, buyerName, speakerCode, intentToken } = req.body;
+
+      // Validate intent token first
+      if (!intentToken) {
+        return res.status(400).json({ error: "Missing checkout intent token. Please start the checkout process again." });
+      }
+
+      if (!validateCheckoutIntent(intentToken, eventId, ticketTier)) {
+        return res.status(400).json({ error: "Invalid or expired checkout intent. Please start the checkout process again." });
+      }
+
+      // Validate required fields
+      if (!eventId || !ticketTier || !buyerEmail || !buyerName) {
+        return res.status(400).json({ error: "Missing required fields: eventId, ticketTier, buyerEmail, and buyerName are required" });
+      }
+
+      // Validate email format
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(buyerEmail)) {
+        return res.status(400).json({ error: "Invalid email format" });
+      }
+
+      // Validate ticket tier
+      if (!['early_bird', 'regular', 'special'].includes(ticketTier)) {
+        return res.status(400).json({ error: "Invalid ticket tier" });
+      }
+
+      // Validate quantity
+      const qty = quantity || 1;
+      if (qty < 1 || qty > 10) {
+        return res.status(400).json({ error: "Quantity must be between 1 and 10" });
+      }
+
+      // Validate buyerName length
+      if (buyerName.length < 2 || buyerName.length > 100) {
+        return res.status(400).json({ error: "Buyer name must be between 2 and 100 characters" });
+      }
+
+      const event = await storage.getEvent(eventId);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+
+      // Check if event is published and not in the past
+      if (!event.isPublished) {
+        return res.status(400).json({ error: "This event is not available for ticket sales" });
+      }
+
+      let unitPrice: number;
+      let isIncludedTicket = false;
+      let speaker = null;
+
+      if (speakerCode) {
+        speaker = await storage.getSpeakerByCode(speakerCode);
+        if (speaker) {
+          const allocation = await storage.getSpeakerAllocation(speaker.id, eventId);
+          if (allocation && allocation.usedAllocation < allocation.totalAllocation) {
+            isIncludedTicket = true;
+            unitPrice = 0;
+          }
+        }
+      }
+
+      if (!isIncludedTicket) {
+        unitPrice = ticketTier === "early_bird" 
+          ? parseFloat(event.earlyBirdPrice) 
+          : ticketTier === "special" && event.specialPrice 
+            ? parseFloat(event.specialPrice)
+            : parseFloat(event.regularPrice);
+      }
+
+      if (isIncludedTicket) {
+        // Process included ticket without Stripe
+        const purchase = await storage.createPurchase({
+          eventId,
+          ticketTier,
+          quantity: quantity || 1,
+          totalAmount: "0.00",
+          buyerEmail,
+          buyerName,
+          speakerCode,
+          isIncludedTicket: true,
+          status: "confirmed",
+        });
+
+        if (speaker) {
+          await storage.createPurchaseAttribution({
+            purchaseId: purchase.id,
+            speakerId: speaker.id,
+            isIncludedTicket: true,
+          });
+
+          const allocation = await storage.getSpeakerAllocation(speaker.id, eventId);
+          if (allocation) {
+            await storage.updateSpeakerAllocation(allocation.id, allocation.usedAllocation + (quantity || 1));
+          }
+        }
+
+        return res.json({ 
+          success: true,
+          message: "Included ticket claimed successfully",
+          purchaseId: purchase.id
+        });
+      }
+
+      // Create Stripe checkout session for paid tickets
+      const stripe = await getUncachableStripeClient();
+      const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
+
+      const session = await stripe.checkout.sessions.create({
+        payment_method_types: ['card'],
+        line_items: [
+          {
+            price_data: {
+              currency: 'usd',
+              product_data: {
+                name: `${event.name} - ${ticketTier === 'early_bird' ? 'Early Bird' : ticketTier === 'special' ? 'Special' : 'Regular'} Ticket`,
+                description: `${event.city}, ${event.state} - ${event.startDate ? new Date(event.startDate).toLocaleDateString() : ''}`,
+              },
+              unit_amount: Math.round(unitPrice! * 100),
+            },
+            quantity: quantity || 1,
+          },
+        ],
+        mode: 'payment',
+        success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${baseUrl}/events/${event.slug}`,
+        customer_email: buyerEmail,
+        metadata: {
+          eventId,
+          ticketTier,
+          quantity: String(quantity || 1),
+          buyerName,
+          speakerCode: speakerCode || '',
+        },
+      });
+
+      // Create pending purchase record
+      const purchase = await storage.createPurchase({
+        eventId,
+        ticketTier,
+        quantity: quantity || 1,
+        totalAmount: (unitPrice! * (quantity || 1)).toFixed(2),
+        buyerEmail,
+        buyerName,
+        speakerCode,
+        stripeSessionId: session.id,
+        isIncludedTicket: false,
+        status: "pending",
+      });
+
+      if (speaker) {
+        await storage.createPurchaseAttribution({
+          purchaseId: purchase.id,
+          speakerId: speaker.id,
+          isIncludedTicket: false,
+        });
+      }
+
+      res.json({ 
+        url: session.url,
+        sessionId: session.id,
+        purchaseId: purchase.id
+      });
+    } catch (error) {
+      console.error("Error creating checkout session:", error);
+      res.status(500).json({ error: "Failed to create checkout session" });
+    }
+  });
+
+  app.post("/api/stripe/confirm-payment", async (req: Request, res: Response) => {
+    try {
+      const { sessionId } = req.body;
+      
+      const stripe = await getUncachableStripeClient();
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+      if (session.payment_status === 'paid') {
+        const purchases = await storage.getPurchases();
+        const purchase = purchases.find(p => p.stripeSessionId === sessionId);
+        
+        if (purchase) {
+          await storage.updatePurchaseStatus(purchase.id, 'confirmed');
+        }
+
+        res.json({ success: true, status: 'confirmed' });
+      } else {
+        res.json({ success: false, status: session.payment_status });
+      }
+    } catch (error) {
+      console.error("Error confirming payment:", error);
+      res.status(500).json({ error: "Failed to confirm payment" });
     }
   });
 

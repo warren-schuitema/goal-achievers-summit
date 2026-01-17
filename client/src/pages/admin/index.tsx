@@ -1,45 +1,95 @@
 import { Link } from "wouter";
-import { ArrowRight, Users, Calendar, DollarSign, Ticket, FileText, TrendingUp, Mic, Building } from "lucide-react";
+import { ArrowRight, Users, Calendar, DollarSign, Ticket, FileText, TrendingUp, Mic, Building, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PortalLayout } from "@/components/layout/portal-layout";
 import { StatCard } from "@/components/ui/stat-card";
 import { adminLinks } from "@/lib/constants";
+import { useQuery } from "@tanstack/react-query";
 
-const mockUser = {
-  name: "Admin User",
-  email: "admin@goalachieverssummit.com",
-  role: "Administrator",
-};
+interface AdminStats {
+  totalEvents: number;
+  totalSpeakers: number;
+  totalApplications: number;
+  pendingApplications: number;
+  totalPurchases: number;
+  totalRevenue: number;
+}
 
-const mockStats = {
-  totalRevenue: 125750,
-  totalRegistrations: 423,
-  activeSpeakers: 28,
-  pendingApplications: 12,
-  upcomingEvents: 5,
-  exhibitors: 15,
-};
-
-const recentActivity = [
-  { id: "1", action: "New speaker application", user: "Sarah Johnson", time: "5 minutes ago", type: "application" },
-  { id: "2", action: "Ticket purchase", user: "Mike Chen", time: "15 minutes ago", type: "purchase" },
-  { id: "3", action: "Event updated", user: "Admin User", time: "1 hour ago", type: "event" },
-  { id: "4", action: "Exhibitor approved", user: "Admin User", time: "2 hours ago", type: "approval" },
-  { id: "5", action: "New registration", user: "Emma Davis", time: "3 hours ago", type: "purchase" },
-];
-
-const topSpeakers = [
-  { id: "1", name: "Phil Taylor", registrants: 87, tier: "$9,200" },
-  { id: "2", name: "Sarah Smith", registrants: 52, tier: "$5,525" },
-  { id: "3", name: "John Doe", registrants: 45, tier: "$3,200" },
-  { id: "4", name: "Jane Wilson", registrants: 38, tier: "$3,200" },
-];
+interface UserProfile {
+  user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    role: string;
+  };
+}
 
 export default function AdminDashboard() {
+  const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
+    queryKey: ['/api/auth/me'],
+  });
+
+  const { data: stats, isLoading: statsLoading } = useQuery<AdminStats>({
+    queryKey: ['/api/admin/stats'],
+    enabled: !!profile?.user && profile.user.role === 'admin',
+  });
+
+  const { data: applications, isLoading: applicationsLoading } = useQuery<any[]>({
+    queryKey: ['/api/admin/applications'],
+    enabled: !!profile?.user && profile.user.role === 'admin',
+  });
+
+  const isLoading = profileLoading || statsLoading;
+
+  const user = profile?.user ? {
+    name: `${profile.user.firstName} ${profile.user.lastName}`,
+    email: profile.user.email,
+    role: "Administrator",
+  } : {
+    name: "Loading...",
+    email: "",
+    role: "Administrator",
+  };
+
+  const currentStats = stats || {
+    totalRevenue: 0,
+    totalPurchases: 0,
+    totalSpeakers: 0,
+    pendingApplications: 0,
+    totalEvents: 0,
+    totalApplications: 0,
+  };
+
+  const recentApplications = applications?.slice(0, 5) || [];
+
+  if (isLoading) {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <div className="p-6 md:p-8 space-y-8">
+          <div className="space-y-2">
+            <Skeleton className="h-10 w-48" />
+            <Skeleton className="h-5 w-96" />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <Card key={i} className="p-6">
+                <Skeleton className="h-4 w-24 mb-2" />
+                <Skeleton className="h-8 w-16 mb-1" />
+                <Skeleton className="h-3 w-32" />
+              </Card>
+            ))}
+          </div>
+        </div>
+      </PortalLayout>
+    );
+  }
+
   return (
-    <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={mockUser}>
+    <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
       <div className="p-6 md:p-8 space-y-8">
         <div className="space-y-2">
           <h1 className="text-3xl font-bold font-display">Admin Dashboard</h1>
@@ -51,40 +101,38 @@ export default function AdminDashboard() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           <StatCard
             title="Total Revenue"
-            value={`$${mockStats.totalRevenue.toLocaleString()}`}
+            value={`$${currentStats.totalRevenue.toLocaleString()}`}
             subtitle="All events combined"
             icon={DollarSign}
-            trend={{ value: 12.5, isPositive: true }}
           />
           <StatCard
             title="Total Registrations"
-            value={mockStats.totalRegistrations}
+            value={currentStats.totalPurchases}
             subtitle="Across all 2026 events"
             icon={Ticket}
-            trend={{ value: 8.3, isPositive: true }}
           />
           <StatCard
             title="Active Speakers"
-            value={mockStats.activeSpeakers}
+            value={currentStats.totalSpeakers}
             subtitle="Confirmed for 2026"
             icon={Mic}
           />
           <StatCard
             title="Pending Applications"
-            value={mockStats.pendingApplications}
+            value={currentStats.pendingApplications}
             subtitle="Awaiting review"
             icon={FileText}
           />
           <StatCard
-            title="Upcoming Events"
-            value={mockStats.upcomingEvents}
-            subtitle="In the next 6 months"
+            title="Total Events"
+            value={currentStats.totalEvents}
+            subtitle="In the 2026 tour"
             icon={Calendar}
           />
           <StatCard
-            title="Exhibitors"
-            value={mockStats.exhibitors}
-            subtitle="Confirmed for tour"
+            title="Total Applications"
+            value={currentStats.totalApplications}
+            subtitle="All time"
             icon={Building}
           />
         </div>
@@ -92,66 +140,78 @@ export default function AdminDashboard() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card className="p-6">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-lg font-semibold">Recent Activity</h2>
-              <Button variant="ghost" size="sm" className="gap-2">
-                View All
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="space-y-4">
-              {recentActivity.map((activity) => (
-                <div
-                  key={activity.id}
-                  className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`w-2 h-2 rounded-full ${
-                      activity.type === "purchase" ? "bg-green-500" :
-                      activity.type === "application" ? "bg-blue-500" :
-                      activity.type === "approval" ? "bg-gold" :
-                      "bg-muted-foreground"
-                    }`} />
-                    <div>
-                      <p className="text-sm font-medium">{activity.action}</p>
-                      <p className="text-xs text-muted-foreground">{activity.user}</p>
-                    </div>
-                  </div>
-                  <span className="text-xs text-muted-foreground">{activity.time}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <Card className="p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-lg font-semibold">Top Performing Speakers</h2>
-              <Link href="/admin/speakers">
-                <Button variant="ghost" size="sm" className="gap-2" data-testid="link-all-speakers">
+              <h2 className="text-lg font-semibold">Recent Applications</h2>
+              <Link href="/admin/applications">
+                <Button variant="ghost" size="sm" className="gap-2">
                   View All
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
             </div>
             <div className="space-y-4">
-              {topSpeakers.map((speaker, index) => (
-                <div
-                  key={speaker.id}
-                  className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-gold/10 flex items-center justify-center">
-                      <span className="text-sm font-bold text-gold-dark dark:text-gold">
-                        {index + 1}
-                      </span>
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium">{speaker.name}</p>
-                      <p className="text-xs text-muted-foreground">{speaker.registrants} registrants</p>
-                    </div>
-                  </div>
-                  <Badge variant="secondary">{speaker.tier}</Badge>
+              {applicationsLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
-              ))}
+              ) : recentApplications.length > 0 ? (
+                recentApplications.map((app: any) => (
+                  <div
+                    key={app.id}
+                    className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`w-2 h-2 rounded-full ${
+                        app.status === "pending" ? "bg-amber-500" :
+                        app.status === "approved" ? "bg-green-500" :
+                        "bg-red-500"
+                      }`} />
+                      <div>
+                        <p className="text-sm font-medium">{app.firstName} {app.lastName}</p>
+                        <p className="text-xs text-muted-foreground">{app.applicationType} application</p>
+                      </div>
+                    </div>
+                    <Badge variant={app.status === "pending" ? "secondary" : app.status === "approved" ? "default" : "destructive"}>
+                      {app.status}
+                    </Badge>
+                  </div>
+                ))
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  No applications yet.
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card className="p-6">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-lg font-semibold">Quick Stats</h2>
+            </div>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                <span className="text-sm">Pending Speaker Applications</span>
+                <Badge variant="secondary">
+                  {applications?.filter((a: any) => a.status === 'pending' && a.applicationType === 'speaker').length || 0}
+                </Badge>
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                <span className="text-sm">Pending Exhibitor Applications</span>
+                <Badge variant="secondary">
+                  {applications?.filter((a: any) => a.status === 'pending' && a.applicationType === 'exhibitor').length || 0}
+                </Badge>
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                <span className="text-sm">Pending Partner Applications</span>
+                <Badge variant="secondary">
+                  {applications?.filter((a: any) => a.status === 'pending' && a.applicationType === 'partner').length || 0}
+                </Badge>
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                <span className="text-sm">Approved Speakers</span>
+                <Badge className="bg-green-500/10 text-green-600">
+                  {applications?.filter((a: any) => a.status === 'approved' && a.applicationType === 'speaker').length || 0}
+                </Badge>
+              </div>
             </div>
           </Card>
         </div>
@@ -171,8 +231,8 @@ export default function AdminDashboard() {
 
           <Link href="/admin/applications">
             <Card className="p-6 hover-elevate cursor-pointer h-full relative">
-              {mockStats.pendingApplications > 0 && (
-                <Badge className="absolute -top-2 -right-2 bg-destructive">{mockStats.pendingApplications}</Badge>
+              {currentStats.pendingApplications > 0 && (
+                <Badge className="absolute -top-2 -right-2 bg-destructive">{currentStats.pendingApplications}</Badge>
               )}
               <div className="flex flex-col items-center text-center space-y-3">
                 <div className="p-3 rounded-xl bg-gold/10">

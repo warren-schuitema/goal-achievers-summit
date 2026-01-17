@@ -31,6 +31,7 @@ export interface IStorage {
   createSpeaker(speaker: InsertSpeaker): Promise<Speaker>;
   
   getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined>;
+  getSpeakerAllocations(speakerId: string): Promise<SpeakerAllocation[]>;
   createSpeakerAllocation(allocation: InsertSpeakerAllocation): Promise<SpeakerAllocation>;
   updateSpeakerAllocation(id: string, usedAllocation: number): Promise<SpeakerAllocation | undefined>;
   
@@ -138,6 +139,11 @@ export class DatabaseStorage implements IStorage {
         eq(speakerAllocations.eventId, eventId)
       ));
     return allocation || undefined;
+  }
+
+  async getSpeakerAllocations(speakerId: string): Promise<SpeakerAllocation[]> {
+    return db.select().from(speakerAllocations)
+      .where(eq(speakerAllocations.speakerId, speakerId));
   }
 
   async createSpeakerAllocation(insertAllocation: InsertSpeakerAllocation): Promise<SpeakerAllocation> {
