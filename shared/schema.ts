@@ -1,18 +1,270 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { sql, relations } from "drizzle-orm";
+import { pgTable, text, varchar, integer, boolean, timestamp, decimal, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export const userRoleEnum = pgEnum("user_role", ["admin", "speaker", "exhibitor", "vendor", "partner", "attendee"]);
+export const applicationStatusEnum = pgEnum("application_status", ["pending", "approved", "rejected"]);
+export const eventTypeEnum = pgEnum("event_type", ["regional", "main"]);
+export const ticketTierEnum = pgEnum("ticket_tier", ["early_bird", "regular", "special"]);
+
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
+  email: text("email").notNull().unique(),
   password: text("password").notNull(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  phone: text("phone"),
+  company: text("company"),
+  title: text("title"),
+  bio: text("bio"),
+  headshotUrl: text("headshot_url"),
+  role: userRoleEnum("role").notNull().default("attendee"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const usersRelations = relations(users, ({ many, one }) => ({
+  speakerProfile: one(speakers),
+  purchases: many(purchases),
+  applications: many(applications),
+}));
+
+export const events = pgTable("events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  description: text("description"),
+  city: text("city").notNull(),
+  state: text("state").notNull(),
+  venue: text("venue"),
+  region: text("region"),
+  eventType: eventTypeEnum("event_type").notNull().default("regional"),
+  startDate: timestamp("start_date").notNull(),
+  endDate: timestamp("end_date").notNull(),
+  hotelLink: text("hotel_link"),
+  earlyBirdPrice: decimal("early_bird_price", { precision: 10, scale: 2 }).notNull(),
+  regularPrice: decimal("regular_price", { precision: 10, scale: 2 }).notNull(),
+  specialPrice: decimal("special_price", { precision: 10, scale: 2 }),
+  earlyBirdDeadline: timestamp("early_bird_deadline"),
+  expectedAttendance: integer("expected_attendance").default(300),
+  isPublished: boolean("is_published").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const eventsRelations = relations(events, ({ many }) => ({
+  speakers: many(eventSpeakers),
+  tickets: many(purchases),
+  speakerAllocations: many(speakerAllocations),
+}));
+
+export const speakers = pgTable("speakers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  speakerCode: text("speaker_code").notNull().unique(),
+  presentationTitle: text("presentation_title"),
+  presentationDescription: text("presentation_description"),
+  presentationFile: text("presentation_file"),
+  socialLinks: text("social_links"),
+  speakingTopics: text("speaking_topics"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const speakersRelations = relations(speakers, ({ one, many }) => ({
+  user: one(users, { fields: [speakers.userId], references: [users.id] }),
+  allocations: many(speakerAllocations),
+  attributions: many(purchaseAttributions),
+  eventAssignments: many(eventSpeakers),
+}));
+
+export const eventSpeakers = pgTable("event_speakers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  eventId: varchar("event_id").references(() => events.id).notNull(),
+  speakerId: varchar("speaker_id").references(() => speakers.id).notNull(),
+  sessionTitle: text("session_title"),
+  sessionTime: text("session_time"),
+  sessionOrder: integer("session_order"),
+});
+
+export const eventSpeakersRelations = relations(eventSpeakers, ({ one }) => ({
+  event: one(events, { fields: [eventSpeakers.eventId], references: [events.id] }),
+  speaker: one(speakers, { fields: [eventSpeakers.speakerId], references: [speakers.id] }),
+}));
+
+export const speakerAllocations = pgTable("speaker_allocations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  speakerId: varchar("speaker_id").references(() => speakers.id).notNull(),
+  eventId: varchar("event_id").references(() => events.id).notNull(),
+  totalAllocation: integer("total_allocation").notNull(),
+  usedAllocation: integer("used_allocation").default(0).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const speakerAllocationsRelations = relations(speakerAllocations, ({ one }) => ({
+  speaker: one(speakers, { fields: [speakerAllocations.speakerId], references: [speakers.id] }),
+  event: one(events, { fields: [speakerAllocations.eventId], references: [events.id] }),
+}));
+
+export const purchases = pgTable("purchases", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
+  eventId: varchar("event_id").references(() => events.id).notNull(),
+  stripeSessionId: text("stripe_session_id"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  ticketTier: ticketTierEnum("ticket_tier").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  totalAmount: decimal("total_amount", { precision: 10, scale: 2 }).notNull(),
+  buyerEmail: text("buyer_email").notNull(),
+  buyerName: text("buyer_name").notNull(),
+  isIncludedTicket: boolean("is_included_ticket").default(false),
+  speakerCode: text("speaker_code"),
+  status: text("status").default("pending"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const purchasesRelations = relations(purchases, ({ one }) => ({
+  user: one(users, { fields: [purchases.userId], references: [users.id] }),
+  event: one(events, { fields: [purchases.eventId], references: [events.id] }),
+  attribution: one(purchaseAttributions),
+}));
+
+export const purchaseAttributions = pgTable("purchase_attributions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  purchaseId: varchar("purchase_id").references(() => purchases.id).notNull(),
+  speakerId: varchar("speaker_id").references(() => speakers.id).notNull(),
+  isIncludedTicket: boolean("is_included_ticket").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const purchaseAttributionsRelations = relations(purchaseAttributions, ({ one }) => ({
+  purchase: one(purchases, { fields: [purchaseAttributions.purchaseId], references: [purchases.id] }),
+  speaker: one(speakers, { fields: [purchaseAttributions.speakerId], references: [speakers.id] }),
+}));
+
+export const applications = pgTable("applications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
+  applicationType: text("application_type").notNull(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  company: text("company"),
+  title: text("title"),
+  bio: text("bio"),
+  website: text("website"),
+  socialLinks: text("social_links"),
+  message: text("message"),
+  selectedEvents: text("selected_events"),
+  status: applicationStatusEnum("status").default("pending"),
+  reviewedBy: varchar("reviewed_by").references(() => users.id),
+  reviewNotes: text("review_notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const applicationsRelations = relations(applications, ({ one }) => ({
+  user: one(users, { fields: [applications.userId], references: [users.id] }),
+  reviewer: one(users, { fields: [applications.reviewedBy], references: [users.id] }),
+}));
+
+export const assets = pgTable("assets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  fileUrl: text("file_url").notNull(),
+  fileType: text("file_type"),
+  category: text("category"),
+  accessRoles: text("access_roles"),
+  eventId: varchar("event_id").references(() => events.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const assetsRelations = relations(assets, ({ one }) => ({
+  event: one(events, { fields: [assets.eventId], references: [events.id] }),
+}));
+
+export const updates = pgTable("updates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  targetRoles: text("target_roles"),
+  eventId: varchar("event_id").references(() => events.id),
+  isPublished: boolean("is_published").default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const updatesRelations = relations(updates, ({ one }) => ({
+  event: one(events, { fields: [updates.eventId], references: [events.id] }),
+}));
+
+export const auditLogs = pgTable("audit_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
+  action: text("action").notNull(),
+  entityType: text("entity_type"),
+  entityId: text("entity_id"),
+  details: text("details"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
+export const insertEventSchema = createInsertSchema(events).omit({ id: true, createdAt: true });
+export const insertSpeakerSchema = createInsertSchema(speakers).omit({ id: true, createdAt: true });
+export const insertEventSpeakerSchema = createInsertSchema(eventSpeakers).omit({ id: true });
+export const insertSpeakerAllocationSchema = createInsertSchema(speakerAllocations).omit({ id: true, createdAt: true });
+export const insertPurchaseSchema = createInsertSchema(purchases).omit({ id: true, createdAt: true });
+export const insertPurchaseAttributionSchema = createInsertSchema(purchaseAttributions).omit({ id: true, createdAt: true });
+export const insertApplicationSchema = createInsertSchema(applications).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertAssetSchema = createInsertSchema(assets).omit({ id: true, createdAt: true });
+export const insertUpdateSchema = createInsertSchema(updates).omit({ id: true, createdAt: true });
+export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({ id: true, createdAt: true });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+export type InsertEvent = z.infer<typeof insertEventSchema>;
+export type Event = typeof events.$inferSelect;
+export type InsertSpeaker = z.infer<typeof insertSpeakerSchema>;
+export type Speaker = typeof speakers.$inferSelect;
+export type InsertEventSpeaker = z.infer<typeof insertEventSpeakerSchema>;
+export type EventSpeaker = typeof eventSpeakers.$inferSelect;
+export type InsertSpeakerAllocation = z.infer<typeof insertSpeakerAllocationSchema>;
+export type SpeakerAllocation = typeof speakerAllocations.$inferSelect;
+export type InsertPurchase = z.infer<typeof insertPurchaseSchema>;
+export type Purchase = typeof purchases.$inferSelect;
+export type InsertPurchaseAttribution = z.infer<typeof insertPurchaseAttributionSchema>;
+export type PurchaseAttribution = typeof purchaseAttributions.$inferSelect;
+export type InsertApplication = z.infer<typeof insertApplicationSchema>;
+export type Application = typeof applications.$inferSelect;
+export type InsertAsset = z.infer<typeof insertAssetSchema>;
+export type Asset = typeof assets.$inferSelect;
+export type InsertUpdate = z.infer<typeof insertUpdateSchema>;
+export type Update = typeof updates.$inferSelect;
+export type InsertAuditLog = z.infer<typeof insertAuditLogSchema>;
+export type AuditLog = typeof auditLogs.$inferSelect;
+
+export const payoutTiers = [
+  { minRegistrants: 30, payout: 3200 },
+  { minRegistrants: 50, payout: 5525 },
+  { minRegistrants: 75, payout: 9200 },
+  { minRegistrants: 100, payout: 12500 },
+] as const;
+
+export function calculatePayoutTier(registrants: number): { tier: number; payout: number } | null {
+  for (let i = payoutTiers.length - 1; i >= 0; i--) {
+    if (registrants >= payoutTiers[i].minRegistrants) {
+      return { tier: payoutTiers[i].minRegistrants, payout: payoutTiers[i].payout };
+    }
+  }
+  return null;
+}
+
+export const events2026 = [
+  { city: "Denver", state: "CO", region: "Mountain", date: "2026-05-08", type: "regional" },
+  { city: "Dallas", state: "TX", region: "South Central", date: "2026-06-19", type: "regional" },
+  { city: "Chicago", state: "IL", region: "Midwest", date: "2026-07-31", type: "regional" },
+  { city: "Phoenix", state: "AZ", region: "Southwest", date: "2026-09-18", type: "regional" },
+  { city: "Seattle", state: "WA", region: "Northwest", date: "2026-10-23", type: "regional" },
+  { city: "Atlanta", state: "GA", region: "Southeast", date: "2026-12-04", type: "regional" },
+  { city: "Orlando", state: "FL", region: "International", date: "2026-12-29", endDate: "2026-12-30", type: "main" },
+] as const;

@@ -1,0 +1,236 @@
+import { Link } from "wouter";
+import { ArrowRight, Target, Users, Lightbulb, Award, Mic, Calendar, MapPin } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { MainLayout } from "@/components/layout/main-layout";
+import { EventCard } from "@/components/ui/event-card";
+import { SectionHeader } from "@/components/ui/section-header";
+import { FeatureCard } from "@/components/ui/feature-card";
+import { TestimonialCard } from "@/components/ui/testimonial-card";
+import { SpeakerCard } from "@/components/ui/speaker-card";
+import { events2026 } from "@/lib/constants";
+import heroImage from "@assets/Facebook_Cover_Image_1768681700820.png";
+
+const features = [
+  {
+    icon: Target,
+    title: "Clarity & Vision",
+    description: "Gain crystal-clear direction for your goals and discover the path from vision to victory.",
+  },
+  {
+    icon: Users,
+    title: "Powerful Connections",
+    description: "Network with like-minded achievers, industry leaders, and expert speakers.",
+  },
+  {
+    icon: Lightbulb,
+    title: "Actionable Strategies",
+    description: "Learn proven frameworks and practical tools you can implement immediately.",
+  },
+  {
+    icon: Award,
+    title: "Personal Breakthrough",
+    description: "Break through internal barriers and limiting beliefs that hold you back.",
+  },
+  {
+    icon: Mic,
+    title: "Expert Speakers",
+    description: "Learn from 10-12 seasoned professional speakers at each event.",
+  },
+  {
+    icon: Calendar,
+    title: "Flexible Schedule",
+    description: "Choose from 6 regional events or join us for the main Orlando gathering.",
+  },
+];
+
+const testimonials = [
+  {
+    id: "1",
+    quote: "The structure of the Goal Achievers Summit speaker fee is an exceptional and well-designed program for professional speakers who want to innovate and effectively grow their speaking business.",
+    name: "Jim Rhode",
+    title: "CSP, Past President",
+    company: "National Speakers Association",
+  },
+  {
+    id: "2",
+    quote: "This Summit changed my perspective on goal setting. I left with a clear action plan and the motivation to pursue my dreams with renewed purpose.",
+    name: "Sarah Mitchell",
+    title: "Entrepreneur",
+    company: "Mitchell Consulting",
+  },
+];
+
+const featuredSpeakers = [
+  { id: "1", name: "Phil R. Taylor", title: "Summit Host & Founder", company: "Goal Achievers Summit" },
+  { id: "2", name: "Featured Speaker", title: "Leadership Expert", company: "Coming Soon" },
+  { id: "3", name: "Featured Speaker", title: "Business Strategist", company: "Coming Soon" },
+  { id: "4", name: "Featured Speaker", title: "Mindset Coach", company: "Coming Soon" },
+];
+
+export default function HomePage() {
+  return (
+    <MainLayout>
+      <section className="relative min-h-[600px] md:min-h-[700px] flex items-center justify-center overflow-hidden">
+        <div
+          className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url(${heroImage})` }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/50 to-black/70" />
+        
+        <div className="relative z-10 max-w-4xl mx-auto px-6 md:px-8 text-center text-white">
+          <div className="space-y-6">
+            <p className="text-gold text-sm md:text-base font-semibold tracking-wider uppercase">
+              2026 National Regional Tour
+            </p>
+            <h1 className="text-5xl md:text-7xl font-bold font-display leading-tight">
+              From Vision<br />
+              <span className="text-gold">to Victory</span>
+            </h1>
+            <p className="text-lg md:text-xl text-white/80 max-w-2xl mx-auto leading-relaxed">
+              A high-impact leadership experience designed to equip, encourage, and activate 
+              leaders across the nation. Six regions. One global gathering.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
+              <Link href="/events">
+                <Button
+                  size="lg"
+                  className="bg-gold hover:bg-gold/90 text-foreground gap-2 text-lg px-8 py-6 rounded-full"
+                  data-testid="button-hero-events"
+                >
+                  View 2026 Events
+                  <ArrowRight className="h-5 w-5" />
+                </Button>
+              </Link>
+              <Link href="/speak">
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="border-white/30 text-white bg-white/10 backdrop-blur-sm hover:bg-white/20 gap-2 text-lg px-8 py-6 rounded-full"
+                  data-testid="button-hero-speak"
+                >
+                  Become a Speaker
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-2 text-white/60 text-sm">
+          <MapPin className="h-4 w-4" />
+          <span>6 Regional Events + Orlando International Gathering</span>
+        </div>
+      </section>
+
+      <section className="py-16 md:py-24 bg-muted/30">
+        <div className="max-w-7xl mx-auto px-6 md:px-8">
+          <SectionHeader
+            title="2026 Event Tour"
+            subtitle="Join us at one of our regional summits or experience the culminating 2-day international gathering in Orlando."
+            centered
+            className="mb-12"
+          />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {events2026.map((event) => (
+              <EventCard key={event.id} {...event} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16 md:py-24">
+        <div className="max-w-7xl mx-auto px-6 md:px-8">
+          <SectionHeader
+            title="Why Attend?"
+            subtitle="The Goal Achievers Summit is more than an event — it's a movement designed to transform your vision into measurable results."
+            centered
+            className="mb-12"
+          />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {features.map((feature) => (
+              <FeatureCard key={feature.title} {...feature} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16 md:py-24 bg-muted/30">
+        <div className="max-w-7xl mx-auto px-6 md:px-8">
+          <SectionHeader
+            title="Featured Speakers"
+            subtitle="Learn from seasoned professional communicators aligned with summit topics including goal achievement, leadership, influence, and execution."
+            centered
+            className="mb-12"
+          />
+
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            {featuredSpeakers.map((speaker) => (
+              <SpeakerCard key={speaker.id} {...speaker} />
+            ))}
+          </div>
+
+          <div className="text-center mt-12">
+            <Link href="/speakers">
+              <Button variant="outline" className="gap-2" data-testid="button-view-speakers">
+                View All Speakers
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16 md:py-24">
+        <div className="max-w-7xl mx-auto px-6 md:px-8">
+          <SectionHeader
+            title="What Attendees Say"
+            subtitle="Hear from leaders who have experienced the transformative power of the Goal Achievers Summit."
+            centered
+            className="mb-12"
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            {testimonials.map((testimonial) => (
+              <TestimonialCard key={testimonial.id} {...testimonial} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16 md:py-24 bg-gold-dark text-white">
+        <div className="max-w-4xl mx-auto px-6 md:px-8 text-center">
+          <h2 className="text-3xl md:text-4xl font-bold font-display mb-6">
+            Ready to Transform Your Vision into Victory?
+          </h2>
+          <p className="text-lg text-white/80 mb-8 max-w-2xl mx-auto">
+            Join thousands of goal achievers at our 2026 events. Register now to secure your 
+            spot and take the first step toward your breakthrough.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <Link href="/events">
+              <Button
+                size="lg"
+                className="bg-white text-gold-dark hover:bg-white/90 gap-2 text-lg px-8 py-6 rounded-full"
+                data-testid="button-cta-register"
+              >
+                Register Now
+                <ArrowRight className="h-5 w-5" />
+              </Button>
+            </Link>
+            <Link href="/contact">
+              <Button
+                size="lg"
+                variant="outline"
+                className="border-white/30 text-white hover:bg-white/10 text-lg px-8 py-6 rounded-full"
+                data-testid="button-cta-contact"
+              >
+                Contact Us
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </section>
+    </MainLayout>
+  );
+}

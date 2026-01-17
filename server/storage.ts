@@ -1,38 +1,247 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import {
+  users, events, speakers, eventSpeakers, speakerAllocations, purchases,
+  purchaseAttributions, applications, assets, updates, auditLogs,
+  type User, type InsertUser, type Event, type InsertEvent,
+  type Speaker, type InsertSpeaker, type Application, type InsertApplication,
+  type Purchase, type InsertPurchase, type Asset, type InsertAsset,
+  type Update, type InsertUpdate, type SpeakerAllocation, type InsertSpeakerAllocation,
+  type PurchaseAttribution, type InsertPurchaseAttribution,
+  type EventSpeaker, type InsertEventSpeaker, type AuditLog, type InsertAuditLog
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc, sql } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined>;
+  
+  getEvents(): Promise<Event[]>;
+  getPublishedEvents(): Promise<Event[]>;
+  getEvent(id: string): Promise<Event | undefined>;
+  getEventBySlug(slug: string): Promise<Event | undefined>;
+  createEvent(event: InsertEvent): Promise<Event>;
+  updateEvent(id: string, data: Partial<InsertEvent>): Promise<Event | undefined>;
+  
+  getSpeakers(): Promise<Speaker[]>;
+  getSpeaker(id: string): Promise<Speaker | undefined>;
+  getSpeakerByCode(code: string): Promise<Speaker | undefined>;
+  getSpeakerByUserId(userId: string): Promise<Speaker | undefined>;
+  createSpeaker(speaker: InsertSpeaker): Promise<Speaker>;
+  
+  getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined>;
+  createSpeakerAllocation(allocation: InsertSpeakerAllocation): Promise<SpeakerAllocation>;
+  updateSpeakerAllocation(id: string, usedAllocation: number): Promise<SpeakerAllocation | undefined>;
+  
+  getApplications(): Promise<Application[]>;
+  getApplication(id: string): Promise<Application | undefined>;
+  createApplication(application: InsertApplication): Promise<Application>;
+  updateApplicationStatus(id: string, status: string, reviewedBy: string, notes?: string): Promise<Application | undefined>;
+  
+  getPurchases(): Promise<Purchase[]>;
+  getPurchasesByEvent(eventId: string): Promise<Purchase[]>;
+  getPurchasesBySpeakerCode(code: string): Promise<Purchase[]>;
+  createPurchase(purchase: InsertPurchase): Promise<Purchase>;
+  updatePurchaseStatus(id: string, status: string): Promise<Purchase | undefined>;
+  
+  createPurchaseAttribution(attribution: InsertPurchaseAttribution): Promise<PurchaseAttribution>;
+  getAttributionsBySpeaker(speakerId: string): Promise<PurchaseAttribution[]>;
+  
+  getAssets(): Promise<Asset[]>;
+  getAssetsByCategory(category: string): Promise<Asset[]>;
+  createAsset(asset: InsertAsset): Promise<Asset>;
+  
+  getUpdates(): Promise<Update[]>;
+  createUpdate(update: InsertUpdate): Promise<Update>;
+  
+  createAuditLog(log: InsertAuditLog): Promise<AuditLog>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+
+  async updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined> {
+    const [user] = await db.update(users).set(data).where(eq(users.id, id)).returning();
+    return user || undefined;
+  }
+
+  async getEvents(): Promise<Event[]> {
+    return db.select().from(events).orderBy(events.startDate);
+  }
+
+  async getPublishedEvents(): Promise<Event[]> {
+    return db.select().from(events).where(eq(events.isPublished, true)).orderBy(events.startDate);
+  }
+
+  async getEvent(id: string): Promise<Event | undefined> {
+    const [event] = await db.select().from(events).where(eq(events.id, id));
+    return event || undefined;
+  }
+
+  async getEventBySlug(slug: string): Promise<Event | undefined> {
+    const [event] = await db.select().from(events).where(eq(events.slug, slug));
+    return event || undefined;
+  }
+
+  async createEvent(insertEvent: InsertEvent): Promise<Event> {
+    const [event] = await db.insert(events).values(insertEvent).returning();
+    return event;
+  }
+
+  async updateEvent(id: string, data: Partial<InsertEvent>): Promise<Event | undefined> {
+    const [event] = await db.update(events).set(data).where(eq(events.id, id)).returning();
+    return event || undefined;
+  }
+
+  async getSpeakers(): Promise<Speaker[]> {
+    return db.select().from(speakers).where(eq(speakers.isActive, true));
+  }
+
+  async getSpeaker(id: string): Promise<Speaker | undefined> {
+    const [speaker] = await db.select().from(speakers).where(eq(speakers.id, id));
+    return speaker || undefined;
+  }
+
+  async getSpeakerByCode(code: string): Promise<Speaker | undefined> {
+    const [speaker] = await db.select().from(speakers).where(eq(speakers.speakerCode, code));
+    return speaker || undefined;
+  }
+
+  async getSpeakerByUserId(userId: string): Promise<Speaker | undefined> {
+    const [speaker] = await db.select().from(speakers).where(eq(speakers.userId, userId));
+    return speaker || undefined;
+  }
+
+  async createSpeaker(insertSpeaker: InsertSpeaker): Promise<Speaker> {
+    const [speaker] = await db.insert(speakers).values(insertSpeaker).returning();
+    return speaker;
+  }
+
+  async getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined> {
+    const [allocation] = await db.select().from(speakerAllocations)
+      .where(and(
+        eq(speakerAllocations.speakerId, speakerId),
+        eq(speakerAllocations.eventId, eventId)
+      ));
+    return allocation || undefined;
+  }
+
+  async createSpeakerAllocation(insertAllocation: InsertSpeakerAllocation): Promise<SpeakerAllocation> {
+    const [allocation] = await db.insert(speakerAllocations).values(insertAllocation).returning();
+    return allocation;
+  }
+
+  async updateSpeakerAllocation(id: string, usedAllocation: number): Promise<SpeakerAllocation | undefined> {
+    const [allocation] = await db.update(speakerAllocations)
+      .set({ usedAllocation })
+      .where(eq(speakerAllocations.id, id))
+      .returning();
+    return allocation || undefined;
+  }
+
+  async getApplications(): Promise<Application[]> {
+    return db.select().from(applications).orderBy(desc(applications.createdAt));
+  }
+
+  async getApplication(id: string): Promise<Application | undefined> {
+    const [application] = await db.select().from(applications).where(eq(applications.id, id));
+    return application || undefined;
+  }
+
+  async createApplication(insertApplication: InsertApplication): Promise<Application> {
+    const [application] = await db.insert(applications).values(insertApplication).returning();
+    return application;
+  }
+
+  async updateApplicationStatus(id: string, status: string, reviewedBy: string, notes?: string): Promise<Application | undefined> {
+    const [application] = await db.update(applications)
+      .set({ 
+        status: status as any,
+        reviewedBy,
+        reviewNotes: notes,
+        updatedAt: new Date()
+      })
+      .where(eq(applications.id, id))
+      .returning();
+    return application || undefined;
+  }
+
+  async getPurchases(): Promise<Purchase[]> {
+    return db.select().from(purchases).orderBy(desc(purchases.createdAt));
+  }
+
+  async getPurchasesByEvent(eventId: string): Promise<Purchase[]> {
+    return db.select().from(purchases).where(eq(purchases.eventId, eventId)).orderBy(desc(purchases.createdAt));
+  }
+
+  async getPurchasesBySpeakerCode(code: string): Promise<Purchase[]> {
+    return db.select().from(purchases).where(eq(purchases.speakerCode, code)).orderBy(desc(purchases.createdAt));
+  }
+
+  async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
+    const [purchase] = await db.insert(purchases).values(insertPurchase).returning();
+    return purchase;
+  }
+
+  async updatePurchaseStatus(id: string, status: string): Promise<Purchase | undefined> {
+    const [purchase] = await db.update(purchases)
+      .set({ status })
+      .where(eq(purchases.id, id))
+      .returning();
+    return purchase || undefined;
+  }
+
+  async createPurchaseAttribution(insertAttribution: InsertPurchaseAttribution): Promise<PurchaseAttribution> {
+    const [attribution] = await db.insert(purchaseAttributions).values(insertAttribution).returning();
+    return attribution;
+  }
+
+  async getAttributionsBySpeaker(speakerId: string): Promise<PurchaseAttribution[]> {
+    return db.select().from(purchaseAttributions)
+      .where(eq(purchaseAttributions.speakerId, speakerId))
+      .orderBy(desc(purchaseAttributions.createdAt));
+  }
+
+  async getAssets(): Promise<Asset[]> {
+    return db.select().from(assets).orderBy(desc(assets.createdAt));
+  }
+
+  async getAssetsByCategory(category: string): Promise<Asset[]> {
+    return db.select().from(assets).where(eq(assets.category, category)).orderBy(desc(assets.createdAt));
+  }
+
+  async createAsset(insertAsset: InsertAsset): Promise<Asset> {
+    const [asset] = await db.insert(assets).values(insertAsset).returning();
+    return asset;
+  }
+
+  async getUpdates(): Promise<Update[]> {
+    return db.select().from(updates).where(eq(updates.isPublished, true)).orderBy(desc(updates.createdAt));
+  }
+
+  async createUpdate(insertUpdate: InsertUpdate): Promise<Update> {
+    const [update] = await db.insert(updates).values(insertUpdate).returning();
+    return update;
+  }
+
+  async createAuditLog(insertLog: InsertAuditLog): Promise<AuditLog> {
+    const [log] = await db.insert(auditLogs).values(insertLog).returning();
+    return log;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

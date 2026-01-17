@@ -3,14 +3,41 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+
 import NotFound from "@/pages/not-found";
+import HomePage from "@/pages/home";
+import AboutPage from "@/pages/about";
+import EventsPage from "@/pages/events";
+import EventDetailPage from "@/pages/event-detail";
+import AgendaPage from "@/pages/agenda";
+import SpeakersPage from "@/pages/speakers";
+import ContactPage from "@/pages/contact";
+import PartnershipsPage from "@/pages/partnerships";
+import SpeakPage from "@/pages/speak";
+import LoginPage from "@/pages/login";
+import SpeakerHubDashboard from "@/pages/speaker-hub/index";
+import AdminDashboard from "@/pages/admin/index";
 
 function Router() {
   return (
     <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
+      <Route path="/" component={HomePage} />
+      <Route path="/about" component={AboutPage} />
+      <Route path="/events" component={EventsPage} />
+      <Route path="/events/:slug" component={EventDetailPage} />
+      <Route path="/agenda" component={AgendaPage} />
+      <Route path="/speakers" component={SpeakersPage} />
+      <Route path="/contact" component={ContactPage} />
+      <Route path="/partnerships" component={PartnershipsPage} />
+      <Route path="/speak" component={SpeakPage} />
+      <Route path="/exhibit" component={SpeakPage} />
+      <Route path="/vendor" component={SpeakPage} />
+      <Route path="/sponsor" component={SpeakPage} />
+      <Route path="/login" component={LoginPage} />
+      <Route path="/speaker-hub" component={SpeakerHubDashboard} />
+      <Route path="/speaker-hub/:page" component={SpeakerHubDashboard} />
+      <Route path="/admin" component={AdminDashboard} />
+      <Route path="/admin/:page" component={AdminDashboard} />
       <Route component={NotFound} />
     </Switch>
   );
