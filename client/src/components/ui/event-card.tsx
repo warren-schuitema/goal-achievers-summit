@@ -54,17 +54,9 @@ export function EventCard({
       </div>
 
       <div className="p-6 pt-8">
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <div>
-            <h3 className="text-2xl font-bold mb-1 font-display">{city}</h3>
-            <p className="text-muted-foreground text-sm">{region}</p>
-          </div>
-          <div className="text-right">
-            <div className="text-sm text-muted-foreground">From</div>
-            <div className="text-2xl font-bold text-gold-dark dark:text-gold">
-              ${earlyBirdPrice}
-            </div>
-          </div>
+        <div className="mb-4">
+          <h3 className="text-2xl font-bold mb-1 font-display">{city}</h3>
+          <p className="text-muted-foreground text-sm">{region}</p>
         </div>
 
         <p className="text-muted-foreground text-sm mb-4 line-clamp-2">
