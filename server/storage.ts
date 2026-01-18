@@ -18,7 +18,7 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined>;
-  updateUserPassword(id: string, password: string): Promise<User | undefined>;
+  updateUserPassword(id: string, password: string, clearRequirePasswordChange?: boolean): Promise<User | undefined>;
   deleteUser(id: string): Promise<void>;
   
   getEvents(): Promise<Event[]>;
@@ -99,8 +99,12 @@ export class DatabaseStorage implements IStorage {
     return user || undefined;
   }
 
-  async updateUserPassword(id: string, password: string): Promise<User | undefined> {
-    const [user] = await db.update(users).set({ password }).where(eq(users.id, id)).returning();
+  async updateUserPassword(id: string, password: string, clearRequirePasswordChange: boolean = false): Promise<User | undefined> {
+    const updateData: any = { password };
+    if (clearRequirePasswordChange) {
+      updateData.requirePasswordChange = false;
+    }
+    const [user] = await db.update(users).set(updateData).where(eq(users.id, id)).returning();
     return user || undefined;
   }
 

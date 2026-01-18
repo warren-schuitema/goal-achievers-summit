@@ -30,6 +30,7 @@ import VendorPage from "@/pages/vendor";
 import SponsorPage from "@/pages/sponsor";
 import LoginPage from "@/pages/login";
 import RegisterPage from "@/pages/register";
+import ChangePasswordPage from "@/pages/change-password";
 import SpeakerHubDashboard from "@/pages/speaker-hub/index";
 import AdminDashboard from "@/pages/admin/index";
 import MyApplicationsPage from "@/pages/my-applications";
@@ -51,6 +52,7 @@ function Router() {
       <Route path="/sponsor" component={SponsorPage} />
       <Route path="/login" component={LoginPage} />
       <Route path="/register" component={RegisterPage} />
+      <Route path="/change-password" component={ChangePasswordPage} />
       <Route path="/speaker-hub" component={SpeakerHubDashboard} />
       <Route path="/speaker-hub/:page" component={SpeakerHubDashboard} />
       <Route path="/admin" component={AdminDashboard} />

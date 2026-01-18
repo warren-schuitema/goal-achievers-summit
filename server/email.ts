@@ -321,3 +321,114 @@ export async function sendApplicationConfirmation(data: ApplicationData): Promis
     return false;
   }
 }
+
+interface AdminWelcomeData {
+  firstName: string;
+  lastName: string;
+  email: string;
+  temporaryPassword: string;
+}
+
+export async function sendAdminWelcomeEmail(data: AdminWelcomeData): Promise<boolean> {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.log("Email sending skipped - no API key configured");
+      return false;
+    }
+
+    const loginUrl = `https://goalachieverssummit.com/login`;
+
+    const emailHtml = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background: linear-gradient(135deg, #D4AF37 0%, #B8860B 100%); padding: 30px; text-align: center;">
+          <h1 style="color: white; margin: 0; font-size: 28px;">Welcome to Goal Achievers Summit</h1>
+          <p style="color: white; margin: 10px 0 0 0; opacity: 0.9;">Admin Dashboard Access</p>
+        </div>
+        
+        <div style="padding: 30px; background: #ffffff;">
+          <p style="font-size: 16px; color: #333;">Hello ${data.firstName},</p>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            Your admin account for the Goal Achievers Summit 2026 platform has been set up. 
+            You can now access the Admin Dashboard to manage events, applications, speakers, and more.
+          </p>
+          
+          <div style="background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 8px; padding: 25px; margin: 25px 0;">
+            <h3 style="color: #333; margin: 0 0 15px 0; font-size: 18px;">Your Login Credentials</h3>
+            <table style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="padding: 8px 0; font-weight: bold; color: #666; width: 140px;">Email:</td>
+                <td style="padding: 8px 0; color: #333;">${data.email}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; font-weight: bold; color: #666;">Temporary Password:</td>
+                <td style="padding: 8px 0; font-family: monospace; background: #fff; padding: 5px 10px; border-radius: 4px; color: #D4AF37; font-weight: bold;">${data.temporaryPassword}</td>
+              </tr>
+            </table>
+          </div>
+          
+          <div style="background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 15px; margin: 20px 0;">
+            <p style="margin: 0; color: #856404; font-weight: bold;">
+              ⚠️ Important Security Notice
+            </p>
+            <p style="margin: 10px 0 0 0; color: #856404;">
+              For security, you will be required to change your password on your first login. 
+              Please choose a strong, unique password that you'll remember.
+            </p>
+          </div>
+          
+          <div style="text-align: center; margin: 30px 0;">
+            <a href="${loginUrl}" style="display: inline-block; background: linear-gradient(135deg, #D4AF37 0%, #B8860B 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 16px;">
+              Access Admin Dashboard
+            </a>
+          </div>
+          
+          <p style="font-size: 14px; color: #666; line-height: 1.6;">
+            If the button doesn't work, copy and paste this link into your browser:<br>
+            <a href="${loginUrl}" style="color: #D4AF37;">${loginUrl}</a>
+          </p>
+          
+          <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+          
+          <p style="font-size: 16px; color: #333;">
+            If you have any questions, please contact our technical team.
+          </p>
+          
+          <p style="font-size: 16px; color: #333; margin-top: 20px;">
+            Best regards,<br>
+            <strong>Goal Achievers Summit Team</strong>
+          </p>
+        </div>
+        
+        <div style="background: #333; color: #999; padding: 20px; text-align: center; font-size: 12px;">
+          <p style="margin: 0;">Goal Achievers Summit 2026</p>
+          <p style="margin: 10px 0 0 0;">
+            <a href="https://goalachieverssummit.com" style="color: #D4AF37;">goalachieverssummit.com</a>
+          </p>
+          <p style="margin: 15px 0 0 0; font-size: 11px; color: #666;">
+            This is a secure administrative email. Do not share your login credentials with anyone.
+          </p>
+        </div>
+      </div>
+    `;
+
+    const result = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: data.email,
+      subject: `Your Admin Access - Goal Achievers Summit 2026`,
+      html: emailHtml,
+    });
+
+    if (result.error) {
+      console.error(`[EMAIL ALERT] Failed to send admin welcome email to ${data.email}:`, result.error);
+      return false;
+    }
+
+    console.log(`Admin welcome email sent to ${data.email} (id: ${result.data?.id})`);
+    return true;
+  } catch (error) {
+    console.error("[EMAIL ALERT] Error sending admin welcome email:", error);
+    return false;
+  }
+}

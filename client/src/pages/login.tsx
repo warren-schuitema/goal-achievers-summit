@@ -48,6 +48,16 @@ export default function LoginPage() {
       return response.json();
     },
     onSuccess: (data: any) => {
+      // Check if user needs to change password first
+      if (data.user?.requirePasswordChange) {
+        toast({
+          title: "Password Change Required",
+          description: "Please set a new password to continue.",
+        });
+        setLocation("/change-password");
+        return;
+      }
+      
       toast({
         title: "Welcome back!",
         description: "You've been successfully logged in.",

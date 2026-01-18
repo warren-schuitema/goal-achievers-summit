@@ -344,7 +344,8 @@ export async function registerRoutes(
               email: user.email, 
               firstName: user.firstName, 
               lastName: user.lastName,
-              role: user.role 
+              role: user.role,
+              requirePasswordChange: user.requirePasswordChange ?? false
             } 
           });
         });
@@ -391,6 +392,7 @@ export async function registerRoutes(
         title: user.title,
         bio: user.bio,
         headshotUrl: user.headshotUrl,
+        requirePasswordChange: user.requirePasswordChange ?? false,
       },
       speakerProfile
     });
@@ -825,11 +827,45 @@ export async function registerRoutes(
       }
 
       const hashedPassword = await bcrypt.hash(newPassword, 10);
-      await storage.updateUserPassword(userId, hashedPassword);
+      await storage.updateUserPassword(userId, hashedPassword, true);
 
       res.json({ success: true, message: "Password changed successfully" });
     } catch (error) {
       console.error("Error changing password:", error);
+      res.status(500).json({ error: "Failed to change password" });
+    }
+  });
+
+  // Forced password change for users with temporary passwords
+  app.post("/api/auth/force-change-password", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { newPassword } = req.body;
+      const userId = req.session?.userId!;
+
+      if (!newPassword) {
+        return res.status(400).json({ error: "New password is required" });
+      }
+
+      if (newPassword.length < 8) {
+        return res.status(400).json({ error: "Password must be at least 8 characters" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Only allow forced change if user has requirePasswordChange flag
+      if (!user.requirePasswordChange) {
+        return res.status(403).json({ error: "Password change not required" });
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      await storage.updateUserPassword(userId, hashedPassword, true);
+
+      res.json({ success: true, message: "Password updated successfully" });
+    } catch (error) {
+      console.error("Error forcing password change:", error);
       res.status(500).json({ error: "Failed to change password" });
     }
   });
@@ -1448,6 +1484,58 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error syncing speaker allocations:", error);
       res.status(500).json({ error: "Failed to sync allocations" });
+    }
+  });
+
+  // Admin password reset with temporary passwords (for specific user by email)
+  app.post("/api/admin/reset-admin-password", requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ error: "Email is required" });
+      }
+      
+      const { sendAdminWelcomeEmail } = await import("./email");
+      const crypto = await import("crypto");
+      
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      
+      if (user.role !== 'admin') {
+        return res.status(400).json({ error: 'User is not an admin' });
+      }
+      
+      // Generate a random temporary password (format: XXXXXXXX!YYYY for readability)
+      const tempPassword = crypto.randomBytes(4).toString('hex').toUpperCase() + '!' + crypto.randomBytes(2).toString('hex');
+      
+      // Hash and update password with requirePasswordChange flag
+      const hashedPassword = await bcrypt.hash(tempPassword, 10);
+      await storage.updateUser(user.id, { 
+        password: hashedPassword, 
+        requirePasswordChange: true 
+      });
+      
+      // Send welcome email with temporary password
+      const emailSent = await sendAdminWelcomeEmail({
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        temporaryPassword: tempPassword,
+      });
+      
+      console.log(`Password reset for ${email}: temp password generated, email ${emailSent ? 'sent' : 'failed'}`);
+      
+      res.json({ 
+        success: true, 
+        emailSent,
+        message: emailSent ? 'Password reset and email sent' : 'Password reset but email not sent'
+      });
+    } catch (error) {
+      console.error("Error resetting admin password:", error);
+      res.status(500).json({ error: "Failed to reset admin password" });
     }
   });
 
