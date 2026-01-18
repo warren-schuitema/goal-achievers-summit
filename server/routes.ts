@@ -1973,6 +1973,61 @@ export async function registerRoutes(
     }
   });
 
+  // Speaker code validation endpoint for checkout
+  app.post("/api/checkout/validate-code", async (req: Request, res: Response) => {
+    try {
+      const { speakerCode, eventId } = req.body;
+
+      if (!speakerCode) {
+        return res.status(400).json({ error: "Speaker code is required" });
+      }
+
+      if (!eventId) {
+        return res.status(400).json({ error: "Event ID is required" });
+      }
+
+      // Get the event to determine event type
+      const event = await storage.getEvent(eventId);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+
+      const eventTypeForAllocation = event.eventType === 'main' ? 'main' : 'regional';
+
+      // Look up the speaker code and allocation
+      const result = await storage.getSpeakerCodeAllocationBySpeakerCode(speakerCode, eventTypeForAllocation);
+      
+      if (!result) {
+        return res.json({ 
+          valid: false,
+          message: "Invalid speaker code"
+        });
+      }
+
+      const { speaker, allocation } = result;
+      const remainingFreeTickets = allocation.totalAllocation - allocation.usedAllocation;
+      const hasFreeTicketsAvailable = remainingFreeTickets > 0;
+
+      // Get the speaker's user info for display
+      const user = await storage.getUser(speaker.userId);
+
+      res.json({
+        valid: true,
+        hasFreeTicketsAvailable,
+        remainingFreeTickets,
+        totalAllocation: allocation.totalAllocation,
+        usedAllocation: allocation.usedAllocation,
+        speakerName: user ? `${user.firstName} ${user.lastName}` : 'Speaker',
+        message: hasFreeTicketsAvailable 
+          ? `Free ticket available! ${remainingFreeTickets} of ${allocation.totalAllocation} remaining.`
+          : `Code valid for tracking, but free allocation used (${allocation.usedAllocation}/${allocation.totalAllocation}). Regular price applies.`
+      });
+    } catch (error) {
+      console.error("Error validating speaker code:", error);
+      res.status(500).json({ error: "Failed to validate speaker code" });
+    }
+  });
+
   // Stripe checkout routes
   app.get("/api/stripe/publishable-key", async (req: Request, res: Response) => {
     try {
@@ -2090,12 +2145,23 @@ export async function registerRoutes(
       let unitPrice: number;
       let isIncludedTicket = false;
       let speaker = null;
+      
+      // Parse first/last name from buyerName for the new fields
+      const nameParts = buyerName.trim().split(/\s+/);
+      const buyerFirstName = nameParts[0] || '';
+      const buyerLastName = nameParts.slice(1).join(' ') || '';
+
+      // Determine event type for speaker code allocation
+      const eventTypeForAllocation = event.eventType === 'main' ? 'main' : 'regional';
 
       if (speakerCode) {
-        speaker = await storage.getSpeakerByCode(speakerCode);
-        if (speaker) {
-          const allocation = await storage.getSpeakerAllocation(speaker.id, eventId);
-          if (allocation && allocation.usedAllocation < allocation.totalAllocation) {
+        // Use the new global speaker code allocation system
+        const result = await storage.getSpeakerCodeAllocationBySpeakerCode(speakerCode, eventTypeForAllocation);
+        if (result) {
+          speaker = result.speaker;
+          const allocation = result.allocation;
+          // Check if free tickets are still available
+          if (allocation.usedAllocation < allocation.totalAllocation) {
             isIncludedTicket = true;
             unitPrice = 0;
           }
@@ -2113,7 +2179,7 @@ export async function registerRoutes(
       }
 
       if (isIncludedTicket) {
-        // Process included ticket without Stripe
+        // Process included ticket without Stripe (free ticket from speaker allocation)
         const purchase = await storage.createPurchase({
           eventId,
           ticketTier,
@@ -2121,6 +2187,8 @@ export async function registerRoutes(
           totalAmount: "0.00",
           buyerEmail,
           buyerName,
+          buyerFirstName,
+          buyerLastName,
           speakerCode,
           isIncludedTicket: true,
           status: "confirmed",
@@ -2133,15 +2201,13 @@ export async function registerRoutes(
             isIncludedTicket: true,
           });
 
-          const allocation = await storage.getSpeakerAllocation(speaker.id, eventId);
-          if (allocation) {
-            await storage.updateSpeakerAllocation(allocation.id, allocation.usedAllocation + (quantity || 1));
-          }
+          // Increment the global speaker code allocation
+          await storage.incrementSpeakerCodeAllocation(speaker.id, eventTypeForAllocation);
         }
 
         return res.json({ 
           success: true,
-          message: "Included ticket claimed successfully",
+          message: "Free ticket claimed successfully with speaker code",
           purchaseId: purchase.id
         });
       }
@@ -2186,11 +2252,22 @@ export async function registerRoutes(
         totalAmount: (unitPrice! * (quantity || 1)).toFixed(2),
         buyerEmail,
         buyerName,
+        buyerFirstName,
+        buyerLastName,
         speakerCode,
         stripeSessionId: session.id,
         isIncludedTicket: false,
         status: "pending",
       });
+
+      // If speaker code was provided (even if no free tickets left), track for attribution
+      if (speakerCode && !speaker) {
+        // Speaker code tracking for paid tickets (code may be for tracking only)
+        const result = await storage.getSpeakerCodeAllocationBySpeakerCode(speakerCode, eventTypeForAllocation);
+        if (result) {
+          speaker = result.speaker;
+        }
+      }
 
       if (speaker) {
         await storage.createPurchaseAttribution({
