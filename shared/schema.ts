@@ -75,6 +75,7 @@ export const speakers = pgTable("speakers", {
 export const speakersRelations = relations(speakers, ({ one, many }) => ({
   user: one(users, { fields: [speakers.userId], references: [users.id] }),
   allocations: many(speakerAllocations),
+  codeAllocations: many(speakerCodeAllocations),
   attributions: many(purchaseAttributions),
   eventAssignments: many(eventSpeakers),
   assets: many(assets),
@@ -108,6 +109,22 @@ export const speakerAllocationsRelations = relations(speakerAllocations, ({ one 
   event: one(events, { fields: [speakerAllocations.eventId], references: [events.id] }),
 }));
 
+// Global speaker code allocation tracking - tracks free tickets used across all events of a type
+// Regional events: 15 free tickets total per speaker code
+// Orlando (main) event: 25 free tickets per speaker code
+export const speakerCodeAllocations = pgTable("speaker_code_allocations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  speakerId: varchar("speaker_id").references(() => speakers.id).notNull(),
+  eventType: eventTypeEnum("event_type").notNull(), // 'regional' or 'main' (Orlando)
+  totalAllocation: integer("total_allocation").notNull(), // 15 for regional, 25 for main
+  usedAllocation: integer("used_allocation").default(0).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const speakerCodeAllocationsRelations = relations(speakerCodeAllocations, ({ one }) => ({
+  speaker: one(speakers, { fields: [speakerCodeAllocations.speakerId], references: [speakers.id] }),
+}));
+
 export const purchases = pgTable("purchases", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").references(() => users.id),
@@ -119,6 +136,8 @@ export const purchases = pgTable("purchases", {
   totalAmount: decimal("total_amount", { precision: 10, scale: 2 }).notNull(),
   buyerEmail: text("buyer_email").notNull(),
   buyerName: text("buyer_name").notNull(),
+  buyerFirstName: text("buyer_first_name"),
+  buyerLastName: text("buyer_last_name"),
   isIncludedTicket: boolean("is_included_ticket").default(false),
   speakerCode: text("speaker_code"),
   status: text("status").default("pending"),
@@ -255,6 +274,7 @@ export const insertEventSchema = createInsertSchema(events).omit({ id: true, cre
 export const insertSpeakerSchema = createInsertSchema(speakers).omit({ id: true, createdAt: true });
 export const insertEventSpeakerSchema = createInsertSchema(eventSpeakers).omit({ id: true });
 export const insertSpeakerAllocationSchema = createInsertSchema(speakerAllocations).omit({ id: true, createdAt: true });
+export const insertSpeakerCodeAllocationSchema = createInsertSchema(speakerCodeAllocations).omit({ id: true, createdAt: true });
 export const insertPurchaseSchema = createInsertSchema(purchases).omit({ id: true, createdAt: true });
 export const insertPurchaseAttributionSchema = createInsertSchema(purchaseAttributions).omit({ id: true, createdAt: true });
 export const insertApplicationSchema = createInsertSchema(applications).omit({ id: true, createdAt: true, updatedAt: true });
@@ -274,6 +294,8 @@ export type InsertEventSpeaker = z.infer<typeof insertEventSpeakerSchema>;
 export type EventSpeaker = typeof eventSpeakers.$inferSelect;
 export type InsertSpeakerAllocation = z.infer<typeof insertSpeakerAllocationSchema>;
 export type SpeakerAllocation = typeof speakerAllocations.$inferSelect;
+export type InsertSpeakerCodeAllocation = z.infer<typeof insertSpeakerCodeAllocationSchema>;
+export type SpeakerCodeAllocation = typeof speakerCodeAllocations.$inferSelect;
 export type InsertPurchase = z.infer<typeof insertPurchaseSchema>;
 export type Purchase = typeof purchases.$inferSelect;
 export type InsertPurchaseAttribution = z.infer<typeof insertPurchaseAttributionSchema>;
