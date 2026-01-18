@@ -10,6 +10,7 @@ import bcrypt from "bcryptjs";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
 import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail } from "./email";
 import crypto from "crypto";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 declare module "express-session" {
   interface SessionData {
@@ -152,6 +153,9 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  // Register object storage routes for file uploads
+  registerObjectStorageRoutes(app);
 
   // Validate invitation token before registration
   app.get("/api/auth/validate-invitation", async (req: Request, res: Response) => {
@@ -598,6 +602,49 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating speaker profile:", error);
       res.status(500).json({ error: "Failed to update profile" });
+    }
+  });
+
+  // Update speaker headshot
+  app.post("/api/speaker/headshot", requireRole("speaker"), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId!;
+      const { objectPath } = req.body;
+
+      if (!objectPath) {
+        return res.status(400).json({ error: "Object path is required" });
+      }
+
+      await storage.updateUser(userId, {
+        headshotUrl: objectPath,
+      });
+
+      res.json({ success: true, headshotUrl: objectPath });
+    } catch (error) {
+      console.error("Error updating headshot:", error);
+      res.status(500).json({ error: "Failed to update headshot" });
+    }
+  });
+
+  // Update speaker presentation files
+  app.post("/api/speaker/presentation", requireRole("speaker"), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId!;
+      const { files } = req.body;
+
+      const speaker = await storage.getSpeakerByUserId(userId);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker profile not found" });
+      }
+
+      await storage.updateSpeaker(speaker.id, {
+        presentationFile: files,
+      });
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error updating presentation files:", error);
+      res.status(500).json({ error: "Failed to update presentation files" });
     }
   });
 

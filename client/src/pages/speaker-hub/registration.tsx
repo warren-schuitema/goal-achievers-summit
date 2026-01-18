@@ -9,9 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Save, User, Briefcase, Globe, Camera } from "lucide-react";
+import { Loader2, Save, User, Briefcase, Globe, Camera, Upload } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { apiRequest } from "@/lib/queryClient";
+import { useUpload } from "@/hooks/use-upload";
 import {
   Form,
   FormControl,
@@ -65,6 +66,59 @@ interface RegistrationProps {
 export default function RegistrationPage({ profile }: RegistrationProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [headshotUrl, setHeadshotUrl] = useState(profile.user.headshotUrl);
+  
+  const { uploadFile, isUploading: isUploadingPhoto, error: uploadError } = useUpload({
+    onSuccess: async (response) => {
+      try {
+        await apiRequest("POST", "/api/speaker/headshot", { objectPath: response.objectPath });
+        setHeadshotUrl(response.objectPath);
+        queryClient.invalidateQueries({ queryKey: ['/api/auth/me'] });
+        toast({
+          title: "Photo Uploaded",
+          description: "Your headshot has been updated successfully.",
+        });
+      } catch (err) {
+        toast({
+          title: "Error",
+          description: "Failed to save headshot. Please try again.",
+          variant: "destructive",
+        });
+      }
+    },
+    onError: (error) => {
+      toast({
+        title: "Upload Failed",
+        description: error.message || "Failed to upload photo. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    
+    if (!file.type.startsWith('image/')) {
+      toast({
+        title: "Invalid File",
+        description: "Please select an image file.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        title: "File Too Large",
+        description: "Please select an image under 5MB.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    await uploadFile(file);
+  };
 
   const parseSocialLinks = (socialLinksStr?: string) => {
     if (!socialLinksStr) return {};
@@ -139,16 +193,37 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
             <div className="flex flex-col md:flex-row gap-8">
               <div className="flex flex-col items-center gap-4">
                 <Avatar className="h-32 w-32 border-4 border-gold/20">
-                  <AvatarImage src={profile.user.headshotUrl} alt="Profile" />
+                  <AvatarImage src={headshotUrl} alt="Profile" />
                   <AvatarFallback className="bg-gold/10 text-gold-dark text-2xl">
                     {profile.user.firstName[0]}{profile.user.lastName[0]}
                   </AvatarFallback>
                 </Avatar>
-                <Button variant="outline" size="sm" type="button" disabled>
-                  <Camera className="h-4 w-4 mr-2" />
-                  Change Photo
-                </Button>
-                <p className="text-xs text-muted-foreground text-center">Photo upload coming soon</p>
+                <label htmlFor="headshot-upload">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    type="button" 
+                    disabled={isUploadingPhoto}
+                    onClick={() => document.getElementById('headshot-upload')?.click()}
+                    data-testid="button-change-photo"
+                  >
+                    {isUploadingPhoto ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4 mr-2" />
+                    )}
+                    {isUploadingPhoto ? "Uploading..." : "Upload Photo"}
+                  </Button>
+                </label>
+                <input
+                  id="headshot-upload"
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                  data-testid="input-headshot-upload"
+                />
+                <p className="text-xs text-muted-foreground text-center">JPG, PNG or GIF. Max 5MB.</p>
               </div>
               
               <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
