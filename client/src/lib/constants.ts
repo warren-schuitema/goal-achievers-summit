@@ -145,7 +145,7 @@ export const navigationLinks = [
 
 export const speakerHubLinks = [
   { href: "/speaker-hub", label: "Dashboard", icon: "LayoutDashboard" },
-  { href: "/speaker-hub/registration", label: "Registration", icon: "UserCheck" },
+  { href: "/speaker-hub/account-settings", label: "Account Settings", icon: "UserCheck" },
   { href: "/speaker-hub/schedule", label: "Your Schedule", icon: "Calendar" },
   { href: "/speaker-hub/updates", label: "Updates", icon: "Bell" },
   { href: "/speaker-hub/bundle", label: "Speaker Bundle", icon: "Package" },

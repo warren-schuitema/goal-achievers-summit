@@ -1,18 +1,17 @@
 import { useParams, useLocation, Redirect } from "wouter";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { PortalLayout } from "@/components/layout/portal-layout";
 import { speakerHubLinks } from "@/lib/constants";
 import { Loader2 } from "lucide-react";
 
 import DashboardPage from "./dashboard";
-import RegistrationPage from "./registration";
+import AccountSettingsPage from "./account-settings";
 import SchedulePage from "./schedule";
 import UpdatesPage from "./updates";
 import BundlePage from "./bundle";
 import CreditedTicketsPage from "./credited-tickets";
 import AssetsPage from "./assets";
 import PresentationPage from "./presentation";
-import SettingsPage from "./settings";
 
 interface UserProfile {
   user: {
@@ -76,8 +75,9 @@ export default function SpeakerHubRouter() {
     case "":
       content = <DashboardPage profile={profile} />;
       break;
+    case "account-settings":
     case "registration":
-      content = <RegistrationPage profile={profile} />;
+      content = <AccountSettingsPage profile={profile} />;
       break;
     case "schedule":
       content = <SchedulePage profile={profile} />;
@@ -97,9 +97,6 @@ export default function SpeakerHubRouter() {
     case "presentation":
       content = <PresentationPage profile={profile} />;
       break;
-    case "settings":
-      content = <SettingsPage profile={profile} />;
-      break;
     default:
       content = <DashboardPage profile={profile} />;
   }
@@ -107,7 +104,7 @@ export default function SpeakerHubRouter() {
   return (
     <PortalLayout 
       title="Speaker Hub" 
-      navItems={[...speakerHubLinks, { href: "/speaker-hub/settings", label: "Settings", icon: "Settings" }]} 
+      navItems={speakerHubLinks} 
       user={user}
     >
       {content}

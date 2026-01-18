@@ -3,16 +3,17 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Save, User, Briefcase, Globe, Camera, Upload } from "lucide-react";
+import { Loader2, Save, User, Briefcase, Globe, Upload, Lock, Trash2, AlertTriangle } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { apiRequest } from "@/lib/queryClient";
 import { useUpload } from "@/hooks/use-upload";
+import { ImageCropper } from "@/components/image-cropper";
 import {
   Form,
   FormControl,
@@ -21,6 +22,17 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 const profileSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
@@ -38,9 +50,19 @@ const profileSchema = z.object({
   speakingTopics: z.string().optional(),
 });
 
-type ProfileFormData = z.infer<typeof profileSchema>;
+const passwordSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required"),
+  newPassword: z.string().min(8, "Password must be at least 8 characters"),
+  confirmPassword: z.string().min(1, "Please confirm your password"),
+}).refine((data) => data.newPassword === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
+});
 
-interface RegistrationProps {
+type ProfileFormData = z.infer<typeof profileSchema>;
+type PasswordFormData = z.infer<typeof passwordSchema>;
+
+interface AccountSettingsProps {
   profile: {
     user: {
       id: string;
@@ -63,10 +85,15 @@ interface RegistrationProps {
   };
 }
 
-export default function RegistrationPage({ profile }: RegistrationProps) {
+export default function AccountSettingsPage({ profile }: AccountSettingsProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
   const [headshotUrl, setHeadshotUrl] = useState(profile.user.headshotUrl);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [cropperOpen, setCropperOpen] = useState(false);
+  const [selectedImageSrc, setSelectedImageSrc] = useState<string | null>(null);
   
   const { uploadFile, isUploading: isUploadingPhoto, error: uploadError } = useUpload({
     onSuccess: async (response) => {
@@ -95,7 +122,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
     },
   });
 
-  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     
@@ -117,7 +144,27 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
       return;
     }
     
-    await uploadFile(file);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setSelectedImageSrc(reader.result as string);
+      setCropperOpen(true);
+    };
+    reader.readAsDataURL(file);
+    
+    event.target.value = '';
+  };
+  
+  const handleCropComplete = async (croppedBlob: Blob) => {
+    setCropperOpen(false);
+    setSelectedImageSrc(null);
+    
+    const croppedFile = new File([croppedBlob], 'headshot.jpg', { type: 'image/jpeg' });
+    await uploadFile(croppedFile);
+  };
+  
+  const handleCropCancel = () => {
+    setCropperOpen(false);
+    setSelectedImageSrc(null);
   };
 
   const parseSocialLinks = (socialLinksStr?: string) => {
@@ -131,7 +178,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
 
   const socialLinks = parseSocialLinks(profile.speakerProfile?.socialLinks);
 
-  const form = useForm<ProfileFormData>({
+  const profileForm = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       firstName: profile.user.firstName || "",
@@ -147,6 +194,15 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
       instagram: socialLinks.instagram || "",
       presentationTitle: profile.speakerProfile?.presentationTitle || "",
       speakingTopics: profile.speakerProfile?.speakingTopics || "",
+    },
+  });
+
+  const passwordForm = useForm<PasswordFormData>({
+    resolver: zodResolver(passwordSchema),
+    defaultValues: {
+      currentPassword: "",
+      newPassword: "",
+      confirmPassword: "",
     },
   });
 
@@ -171,19 +227,74 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
     },
   });
 
-  const onSubmit = (data: ProfileFormData) => {
+  const changePasswordMutation = useMutation({
+    mutationFn: async (data: PasswordFormData) => {
+      const response = await apiRequest("POST", "/api/auth/change-password", {
+        currentPassword: data.currentPassword,
+        newPassword: data.newPassword,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      passwordForm.reset();
+      toast({
+        title: "Password Changed",
+        description: "Your password has been updated successfully.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to change password. Please check your current password.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("DELETE", "/api/auth/delete-account");
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Account Deleted",
+        description: "Your account has been permanently deleted.",
+      });
+      setLocation("/");
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete account. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onSubmitProfile = (data: ProfileFormData) => {
     updateProfileMutation.mutate(data);
+  };
+
+  const onSubmitPassword = (data: PasswordFormData) => {
+    changePasswordMutation.mutate(data);
+  };
+
+  const handleDeleteAccount = () => {
+    if (deleteConfirmText === "DELETE") {
+      deleteAccountMutation.mutate();
+    }
   };
 
   return (
     <div className="p-6 md:p-8 space-y-8">
       <div>
-        <h1 className="text-2xl md:text-3xl font-bold font-display">Speaker Registration</h1>
-        <p className="text-muted-foreground mt-1">Update your profile information for the Goal Achievers Summit.</p>
+        <h1 className="text-2xl md:text-3xl font-bold font-display">Account Settings</h1>
+        <p className="text-muted-foreground mt-1">Manage your profile information and account settings.</p>
       </div>
 
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+      <Form {...profileForm}>
+        <form onSubmit={profileForm.handleSubmit(onSubmitProfile)} className="space-y-8">
           <Card className="p-6">
             <div className="flex items-center gap-4 mb-6">
               <User className="h-5 w-5 text-gold-dark" />
@@ -219,16 +330,26 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                   id="headshot-upload"
                   type="file"
                   accept="image/*"
-                  onChange={handlePhotoUpload}
+                  onChange={handlePhotoSelect}
                   className="hidden"
                   data-testid="input-headshot-upload"
                 />
                 <p className="text-xs text-muted-foreground text-center">JPG, PNG or GIF. Max 5MB.</p>
+                
+                {selectedImageSrc && (
+                  <ImageCropper
+                    imageSrc={selectedImageSrc}
+                    onCropComplete={handleCropComplete}
+                    onCancel={handleCropCancel}
+                    isOpen={cropperOpen}
+                    aspectRatio={1}
+                  />
+                )}
               </div>
               
               <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <FormField
-                  control={form.control}
+                  control={profileForm.control}
                   name="firstName"
                   render={({ field }) => (
                     <FormItem>
@@ -241,7 +362,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                   )}
                 />
                 <FormField
-                  control={form.control}
+                  control={profileForm.control}
                   name="lastName"
                   render={({ field }) => (
                     <FormItem>
@@ -254,7 +375,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                   )}
                 />
                 <FormField
-                  control={form.control}
+                  control={profileForm.control}
                   name="title"
                   render={({ field }) => (
                     <FormItem>
@@ -267,7 +388,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                   )}
                 />
                 <FormField
-                  control={form.control}
+                  control={profileForm.control}
                   name="company"
                   render={({ field }) => (
                     <FormItem>
@@ -280,7 +401,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                   )}
                 />
                 <FormField
-                  control={form.control}
+                  control={profileForm.control}
                   name="phone"
                   render={({ field }) => (
                     <FormItem className="md:col-span-2">
@@ -304,7 +425,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
             
             <div className="space-y-4">
               <FormField
-                control={form.control}
+                control={profileForm.control}
                 name="presentationTitle"
                 render={({ field }) => (
                   <FormItem>
@@ -317,7 +438,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                 )}
               />
               <FormField
-                control={form.control}
+                control={profileForm.control}
                 name="bio"
                 render={({ field }) => (
                   <FormItem>
@@ -335,7 +456,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                 )}
               />
               <FormField
-                control={form.control}
+                control={profileForm.control}
                 name="speakingTopics"
                 render={({ field }) => (
                   <FormItem>
@@ -363,7 +484,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <FormField
-                control={form.control}
+                control={profileForm.control}
                 name="website"
                 render={({ field }) => (
                   <FormItem>
@@ -376,7 +497,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                 )}
               />
               <FormField
-                control={form.control}
+                control={profileForm.control}
                 name="linkedIn"
                 render={({ field }) => (
                   <FormItem>
@@ -389,7 +510,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                 )}
               />
               <FormField
-                control={form.control}
+                control={profileForm.control}
                 name="twitter"
                 render={({ field }) => (
                   <FormItem>
@@ -402,7 +523,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                 )}
               />
               <FormField
-                control={form.control}
+                control={profileForm.control}
                 name="facebook"
                 render={({ field }) => (
                   <FormItem>
@@ -415,7 +536,7 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
                 )}
               />
               <FormField
-                control={form.control}
+                control={profileForm.control}
                 name="instagram"
                 render={({ field }) => (
                   <FormItem>
@@ -447,6 +568,130 @@ export default function RegistrationPage({ profile }: RegistrationProps) {
           </div>
         </form>
       </Form>
+
+      <Card className="p-6">
+        <div className="flex items-center gap-4 mb-6">
+          <Lock className="h-5 w-5 text-gold-dark" />
+          <h2 className="text-lg font-semibold">Change Password</h2>
+        </div>
+
+        <Form {...passwordForm}>
+          <form onSubmit={passwordForm.handleSubmit(onSubmitPassword)} className="space-y-4 max-w-md">
+            <FormField
+              control={passwordForm.control}
+              name="currentPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Current Password</FormLabel>
+                  <FormControl>
+                    <Input type="password" {...field} data-testid="input-current-password" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={passwordForm.control}
+              name="newPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>New Password</FormLabel>
+                  <FormControl>
+                    <Input type="password" {...field} data-testid="input-new-password" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={passwordForm.control}
+              name="confirmPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Confirm New Password</FormLabel>
+                  <FormControl>
+                    <Input type="password" {...field} data-testid="input-confirm-password" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <Button 
+              type="submit" 
+              className="bg-gold-dark hover:bg-gold-dark/90 text-white"
+              disabled={changePasswordMutation.isPending}
+              data-testid="button-change-password"
+            >
+              {changePasswordMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Lock className="h-4 w-4 mr-2" />
+              )}
+              Change Password
+            </Button>
+          </form>
+        </Form>
+      </Card>
+
+      <Card className="p-6 border-destructive/50">
+        <div className="flex items-center gap-4 mb-6">
+          <AlertTriangle className="h-5 w-5 text-destructive" />
+          <h2 className="text-lg font-semibold text-destructive">Danger Zone</h2>
+        </div>
+
+        <div className="space-y-4">
+          <div>
+            <h3 className="font-medium mb-1">Delete Account</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              Once you delete your account, there is no going back. This will permanently remove your 
+              speaker profile, all associated data, and revoke your access to the Speaker Hub.
+            </p>
+          </div>
+
+          <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive" data-testid="button-delete-account">
+                <Trash2 className="h-4 w-4 mr-2" />
+                Delete My Account
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This action cannot be undone. This will permanently delete your account,
+                  speaker profile, and remove all your data from our servers.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="py-4">
+                <p className="text-sm mb-2">Type <strong>DELETE</strong> to confirm:</p>
+                <Input
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  data-testid="input-delete-confirm"
+                />
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel onClick={() => setDeleteConfirmText("")}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDeleteAccount}
+                  disabled={deleteConfirmText !== "DELETE" || deleteAccountMutation.isPending}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  data-testid="button-confirm-delete"
+                >
+                  {deleteAccountMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4 mr-2" />
+                  )}
+                  Delete Account
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </Card>
     </div>
   );
 }
