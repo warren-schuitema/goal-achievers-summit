@@ -1,4 +1,4 @@
-import { Link } from "wouter";
+import { Link, useParams, Redirect } from "wouter";
 import { ArrowRight, Users, Calendar, DollarSign, Ticket, FileText, TrendingUp, Mic, Building, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { PortalLayout } from "@/components/layout/portal-layout";
 import { StatCard } from "@/components/ui/stat-card";
 import { adminLinks } from "@/lib/constants";
 import { useQuery } from "@tanstack/react-query";
+import AdminApplicationsPage from "./applications";
 
 interface AdminStats {
   totalEvents: number;
@@ -29,6 +30,9 @@ interface UserProfile {
 }
 
 export default function AdminDashboard() {
+  const params = useParams<{ page?: string }>();
+  const page = params.page || "";
+  
   const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
     queryKey: ['/api/auth/me'],
   });
@@ -54,6 +58,24 @@ export default function AdminDashboard() {
     email: "",
     role: "Administrator",
   };
+  
+  // Check for authentication and admin role
+  if (!profileLoading && !profile?.user) {
+    return <Redirect to="/login" />;
+  }
+  
+  if (!profileLoading && profile?.user && profile.user.role !== 'admin') {
+    return <Redirect to="/" />;
+  }
+  
+  // Route to different pages based on the page parameter
+  if (page === "applications") {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <AdminApplicationsPage />
+      </PortalLayout>
+    );
+  }
 
   const currentStats = stats || {
     totalRevenue: 0,

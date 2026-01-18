@@ -5,6 +5,7 @@ import { z } from "zod";
 
 export const userRoleEnum = pgEnum("user_role", ["admin", "speaker", "exhibitor", "vendor", "partner", "attendee"]);
 export const applicationStatusEnum = pgEnum("application_status", ["pending", "approved", "rejected"]);
+export const eventDecisionStatusEnum = pgEnum("event_decision_status", ["pending", "approved", "denied"]);
 export const eventTypeEnum = pgEnum("event_type", ["regional", "main"]);
 export const ticketTierEnum = pgEnum("ticket_tier", ["early_bird", "regular", "special"]);
 
@@ -163,9 +164,28 @@ export const applications = pgTable("applications", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
-export const applicationsRelations = relations(applications, ({ one }) => ({
+export const applicationsRelations = relations(applications, ({ one, many }) => ({
   user: one(users, { fields: [applications.userId], references: [users.id] }),
   reviewer: one(users, { fields: [applications.reviewedBy], references: [users.id] }),
+  eventAssignments: many(applicationEventAssignments),
+}));
+
+// Junction table for per-event application decisions
+export const applicationEventAssignments = pgTable("application_event_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  applicationId: varchar("application_id").references(() => applications.id).notNull(),
+  eventId: varchar("event_id").references(() => events.id).notNull(),
+  status: eventDecisionStatusEnum("status").default("pending").notNull(),
+  reviewerId: varchar("reviewer_id").references(() => users.id),
+  reviewNotes: text("review_notes"),
+  decidedAt: timestamp("decided_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const applicationEventAssignmentsRelations = relations(applicationEventAssignments, ({ one }) => ({
+  application: one(applications, { fields: [applicationEventAssignments.applicationId], references: [applications.id] }),
+  event: one(events, { fields: [applicationEventAssignments.eventId], references: [events.id] }),
+  reviewer: one(users, { fields: [applicationEventAssignments.reviewerId], references: [users.id] }),
 }));
 
 export const assets = pgTable("assets", {
@@ -234,6 +254,7 @@ export const insertSpeakerAllocationSchema = createInsertSchema(speakerAllocatio
 export const insertPurchaseSchema = createInsertSchema(purchases).omit({ id: true, createdAt: true });
 export const insertPurchaseAttributionSchema = createInsertSchema(purchaseAttributions).omit({ id: true, createdAt: true });
 export const insertApplicationSchema = createInsertSchema(applications).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertApplicationEventAssignmentSchema = createInsertSchema(applicationEventAssignments).omit({ id: true, createdAt: true });
 export const insertAssetSchema = createInsertSchema(assets).omit({ id: true, createdAt: true });
 export const insertUpdateSchema = createInsertSchema(updates).omit({ id: true, createdAt: true });
 export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({ id: true, createdAt: true });
@@ -255,6 +276,8 @@ export type InsertPurchaseAttribution = z.infer<typeof insertPurchaseAttribution
 export type PurchaseAttribution = typeof purchaseAttributions.$inferSelect;
 export type InsertApplication = z.infer<typeof insertApplicationSchema>;
 export type Application = typeof applications.$inferSelect;
+export type InsertApplicationEventAssignment = z.infer<typeof insertApplicationEventAssignmentSchema>;
+export type ApplicationEventAssignment = typeof applicationEventAssignments.$inferSelect;
 export type InsertAsset = z.infer<typeof insertAssetSchema>;
 export type Asset = typeof assets.$inferSelect;
 export type InsertUpdate = z.infer<typeof insertUpdateSchema>;

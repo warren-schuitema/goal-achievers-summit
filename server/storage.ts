@@ -1,13 +1,14 @@
 import {
   users, events, speakers, eventSpeakers, speakerAllocations, purchases,
-  purchaseAttributions, applications, assets, updates, auditLogs, invitationTokens,
+  purchaseAttributions, applications, applicationEventAssignments, assets, updates, auditLogs, invitationTokens,
   type User, type InsertUser, type Event, type InsertEvent,
   type Speaker, type InsertSpeaker, type Application, type InsertApplication,
   type Purchase, type InsertPurchase, type Asset, type InsertAsset,
   type Update, type InsertUpdate, type SpeakerAllocation, type InsertSpeakerAllocation,
   type PurchaseAttribution, type InsertPurchaseAttribution,
   type EventSpeaker, type InsertEventSpeaker, type AuditLog, type InsertAuditLog,
-  type InvitationToken, type InsertInvitationToken
+  type InvitationToken, type InsertInvitationToken,
+  type ApplicationEventAssignment, type InsertApplicationEventAssignment
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -42,8 +43,14 @@ export interface IStorage {
   
   getApplications(): Promise<Application[]>;
   getApplication(id: string): Promise<Application | undefined>;
+  getApplicationWithEvents(id: string): Promise<{ application: Application; eventAssignments: ApplicationEventAssignment[] } | undefined>;
   createApplication(application: InsertApplication): Promise<Application>;
   updateApplicationStatus(id: string, status: string, reviewedBy: string, notes?: string): Promise<Application | undefined>;
+  
+  getApplicationEventAssignments(applicationId: string): Promise<ApplicationEventAssignment[]>;
+  createApplicationEventAssignment(assignment: InsertApplicationEventAssignment): Promise<ApplicationEventAssignment>;
+  updateApplicationEventDecision(id: string, status: string, reviewerId: string, notes?: string): Promise<ApplicationEventAssignment | undefined>;
+  getApprovedEventsForApplication(applicationId: string): Promise<ApplicationEventAssignment[]>;
   
   getPurchases(): Promise<Purchase[]>;
   getPurchaseById(id: string): Promise<Purchase | undefined>;
@@ -251,6 +258,46 @@ export class DatabaseStorage implements IStorage {
       .where(eq(applications.id, id))
       .returning();
     return application || undefined;
+  }
+
+  async getApplicationWithEvents(id: string): Promise<{ application: Application; eventAssignments: ApplicationEventAssignment[] } | undefined> {
+    const application = await this.getApplication(id);
+    if (!application) return undefined;
+    
+    const eventAssignments = await this.getApplicationEventAssignments(id);
+    return { application, eventAssignments };
+  }
+
+  async getApplicationEventAssignments(applicationId: string): Promise<ApplicationEventAssignment[]> {
+    return db.select().from(applicationEventAssignments)
+      .where(eq(applicationEventAssignments.applicationId, applicationId))
+      .orderBy(applicationEventAssignments.createdAt);
+  }
+
+  async createApplicationEventAssignment(assignment: InsertApplicationEventAssignment): Promise<ApplicationEventAssignment> {
+    const [created] = await db.insert(applicationEventAssignments).values(assignment).returning();
+    return created;
+  }
+
+  async updateApplicationEventDecision(id: string, status: string, reviewerId: string, notes?: string): Promise<ApplicationEventAssignment | undefined> {
+    const [assignment] = await db.update(applicationEventAssignments)
+      .set({
+        status: status as any,
+        reviewerId,
+        reviewNotes: notes,
+        decidedAt: new Date()
+      })
+      .where(eq(applicationEventAssignments.id, id))
+      .returning();
+    return assignment || undefined;
+  }
+
+  async getApprovedEventsForApplication(applicationId: string): Promise<ApplicationEventAssignment[]> {
+    return db.select().from(applicationEventAssignments)
+      .where(and(
+        eq(applicationEventAssignments.applicationId, applicationId),
+        eq(applicationEventAssignments.status, 'approved')
+      ));
   }
 
   async getPurchases(): Promise<Purchase[]> {

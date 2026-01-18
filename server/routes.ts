@@ -894,6 +894,153 @@ export async function registerRoutes(
     }
   });
 
+  // Get detailed application with event assignments
+  app.get("/api/admin/applications/:id", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const result = await storage.getApplicationWithEvents(req.params.id);
+      if (!result) {
+        return res.status(404).json({ error: "Application not found" });
+      }
+      
+      // Get event details for each assignment
+      const allEvents = await storage.getEvents();
+      const eventMap = new Map(allEvents.map(e => [e.id, e]));
+      
+      const eventAssignmentsWithDetails = result.eventAssignments.map(assignment => ({
+        ...assignment,
+        event: eventMap.get(assignment.eventId)
+      }));
+      
+      res.json({
+        ...result.application,
+        eventAssignments: eventAssignmentsWithDetails
+      });
+    } catch (error) {
+      console.error("Error fetching application details:", error);
+      res.status(500).json({ error: "Failed to fetch application details" });
+    }
+  });
+
+  // Get applications with event assignments for dashboard
+  app.get("/api/admin/applications-with-events", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const applications = await storage.getApplications();
+      const allEvents = await storage.getEvents();
+      const eventMap = new Map(allEvents.map(e => [e.id, e]));
+      
+      // Get all event assignments for each application
+      const applicationsWithEvents = await Promise.all(
+        applications.map(async (app) => {
+          const eventAssignments = await storage.getApplicationEventAssignments(app.id);
+          const assignmentsWithDetails = eventAssignments.map(assignment => ({
+            ...assignment,
+            event: eventMap.get(assignment.eventId)
+          }));
+          return {
+            ...app,
+            eventAssignments: assignmentsWithDetails
+          };
+        })
+      );
+      
+      res.json(applicationsWithEvents);
+    } catch (error) {
+      console.error("Error fetching applications with events:", error);
+      res.status(500).json({ error: "Failed to fetch applications" });
+    }
+  });
+
+  // Update per-event decision for an application
+  app.patch("/api/admin/applications/:applicationId/events/:assignmentId", requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { status, notes } = req.body;
+      const { applicationId, assignmentId } = req.params;
+      
+      if (!['approved', 'denied', 'pending'].includes(status)) {
+        return res.status(400).json({ error: "Invalid status. Must be 'approved', 'denied', or 'pending'" });
+      }
+      
+      const assignment = await storage.updateApplicationEventDecision(
+        assignmentId,
+        status,
+        req.session?.userId!,
+        notes
+      );
+      
+      if (!assignment) {
+        return res.status(404).json({ error: "Event assignment not found" });
+      }
+      
+      // If approving a speaker for an event, create speaker allocation
+      const application = await storage.getApplication(applicationId);
+      if (application && application.applicationType === 'speaker' && status === 'approved') {
+        // Check if user exists and has speaker profile
+        const existingUser = await storage.getUserByEmail(application.email);
+        if (existingUser) {
+          const speaker = await storage.getSpeakerByUserId(existingUser.id);
+          if (speaker) {
+            // Check if allocation exists for this event
+            const existingAllocation = await storage.getSpeakerAllocation(speaker.id, assignment.eventId);
+            if (!existingAllocation) {
+              const event = await storage.getEvent(assignment.eventId);
+              if (event) {
+                const allocationAmount = event.eventType === 'main' ? 25 : 15;
+                await storage.createSpeakerAllocation({
+                  speakerId: speaker.id,
+                  eventId: event.id,
+                  totalAllocation: allocationAmount,
+                  usedAllocation: 0,
+                });
+              }
+            }
+          }
+        }
+      }
+      
+      res.json(assignment);
+    } catch (error) {
+      console.error("Error updating event decision:", error);
+      res.status(500).json({ error: "Failed to update event decision" });
+    }
+  });
+
+  // Create event assignments when application is created
+  app.post("/api/admin/applications/:id/create-event-assignments", requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const application = await storage.getApplication(req.params.id);
+      if (!application) {
+        return res.status(404).json({ error: "Application not found" });
+      }
+      
+      // Get existing assignments
+      const existingAssignments = await storage.getApplicationEventAssignments(application.id);
+      const existingEventIds = new Set(existingAssignments.map(a => a.eventId));
+      
+      // Parse selected events from application
+      const selectedEvents = application.selectedEvents?.split(',').filter(Boolean) || [];
+      const allEvents = await storage.getEvents();
+      const eventMap = new Map(allEvents.map(e => [e.slug, e]));
+      
+      const newAssignments = [];
+      for (const eventSlug of selectedEvents) {
+        const event = eventMap.get(eventSlug);
+        if (event && !existingEventIds.has(event.id)) {
+          const assignment = await storage.createApplicationEventAssignment({
+            applicationId: application.id,
+            eventId: event.id,
+            status: 'pending'
+          });
+          newAssignments.push(assignment);
+        }
+      }
+      
+      res.json(newAssignments);
+    } catch (error) {
+      console.error("Error creating event assignments:", error);
+      res.status(500).json({ error: "Failed to create event assignments" });
+    }
+  });
+
   app.get("/api/purchases", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const purchases = req.session?.role === "admin" 
