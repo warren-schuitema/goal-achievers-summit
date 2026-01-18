@@ -30,6 +30,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 export default function LoginPage() {
   const [, setLocation] = useLocation();
   const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
   const { toast } = useToast();
 
   const loginForm = useForm<LoginFormValues>({
@@ -42,6 +43,7 @@ export default function LoginPage() {
 
   const loginMutation = useMutation({
     mutationFn: async (data: LoginFormValues) => {
+      setLoginError(null);
       const response = await apiRequest("POST", "/api/auth/login", data);
       return response;
     },
@@ -59,9 +61,11 @@ export default function LoginPage() {
       }
     },
     onError: (error: any) => {
+      const errorMessage = error.message || "Invalid email or password";
+      setLoginError(errorMessage);
       toast({
         title: "Login failed",
-        description: error.message || "Invalid email or password",
+        description: errorMessage,
         variant: "destructive",
       });
     },
@@ -92,6 +96,16 @@ export default function LoginPage() {
               Sign in to access your portal
             </p>
           </div>
+
+          {loginError && (
+            <div 
+              className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-md text-sm text-destructive"
+              role="alert"
+              data-testid="alert-login-error"
+            >
+              {loginError}
+            </div>
+          )}
 
           <Form {...loginForm}>
             <form onSubmit={loginForm.handleSubmit(onLogin)} className="space-y-4">
