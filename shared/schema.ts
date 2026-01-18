@@ -208,6 +208,24 @@ export const auditLogs = pgTable("audit_logs", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+// Invitation tokens for gated registration
+// Only approved applicants can register - they receive an invitation token via email
+export const invitationTokens = pgTable("invitation_tokens", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email").notNull(),
+  token: text("token").notNull().unique(),
+  role: userRoleEnum("role").notNull(),
+  applicationId: varchar("application_id").references(() => applications.id),
+  hubspotContactId: text("hubspot_contact_id"),
+  isUsed: boolean("is_used").default(false),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const invitationTokensRelations = relations(invitationTokens, ({ one }) => ({
+  application: one(applications, { fields: [invitationTokens.applicationId], references: [applications.id] }),
+}));
+
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const insertEventSchema = createInsertSchema(events).omit({ id: true, createdAt: true });
 export const insertSpeakerSchema = createInsertSchema(speakers).omit({ id: true, createdAt: true });
@@ -219,6 +237,7 @@ export const insertApplicationSchema = createInsertSchema(applications).omit({ i
 export const insertAssetSchema = createInsertSchema(assets).omit({ id: true, createdAt: true });
 export const insertUpdateSchema = createInsertSchema(updates).omit({ id: true, createdAt: true });
 export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({ id: true, createdAt: true });
+export const insertInvitationTokenSchema = createInsertSchema(invitationTokens).omit({ id: true, createdAt: true });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -242,6 +261,8 @@ export type InsertUpdate = z.infer<typeof insertUpdateSchema>;
 export type Update = typeof updates.$inferSelect;
 export type InsertAuditLog = z.infer<typeof insertAuditLogSchema>;
 export type AuditLog = typeof auditLogs.$inferSelect;
+export type InsertInvitationToken = z.infer<typeof insertInvitationTokenSchema>;
+export type InvitationToken = typeof invitationTokens.$inferSelect;
 
 export const payoutTiers = [
   { minRegistrants: 30, payout: 3200 },
