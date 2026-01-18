@@ -1,13 +1,16 @@
+import { useState } from "react";
 import { Link, useParams, Redirect } from "wouter";
-import { ArrowRight, Users, Calendar, DollarSign, Ticket, FileText, TrendingUp, Mic, Building, Loader2 } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { ArrowRight, Users, Calendar, DollarSign, Ticket, FileText, TrendingUp, Mic, Building, Loader2, KeyRound, Send, Settings } from "lucide-react";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PortalLayout } from "@/components/layout/portal-layout";
 import { StatCard } from "@/components/ui/stat-card";
 import { adminLinks } from "@/lib/constants";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 import AdminApplicationsPage from "./applications";
 
 interface AdminStats {
@@ -73,6 +76,14 @@ export default function AdminDashboard() {
     return (
       <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
         <AdminApplicationsPage />
+      </PortalLayout>
+    );
+  }
+  
+  if (page === "settings") {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <AdminSettingsPage />
       </PortalLayout>
     );
   }
@@ -292,5 +303,95 @@ export default function AdminDashboard() {
         </div>
       </div>
     </PortalLayout>
+  );
+}
+
+function AdminSettingsPage() {
+  const { toast } = useToast();
+  const [targetEmail, setTargetEmail] = useState('');
+  
+  const resetPasswordMutation = useMutation({
+    mutationFn: async (email: string) => {
+      const res = await apiRequest('POST', '/api/admin/reset-admin-password', { email });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Password Reset Sent",
+        description: data.emailSent 
+          ? `Temporary password sent to ${targetEmail}`
+          : "Password reset but email delivery failed - contact admin directly",
+      });
+      setTargetEmail('');
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+  
+  const handleResetPassword = (email: string) => {
+    setTargetEmail(email);
+    resetPasswordMutation.mutate(email);
+  };
+  
+  const adminAccounts = [
+    { email: 'phil@goalachieverssummit.com', name: 'Phil' },
+    { email: 'warren@goalachieverssummit.com', name: 'Warren' },
+  ];
+  
+  return (
+    <div className="p-6 md:p-8 space-y-8">
+      <div className="space-y-2">
+        <h1 className="text-3xl font-bold font-display">Admin Settings</h1>
+        <p className="text-muted-foreground">
+          System settings and administrator account management.
+        </p>
+      </div>
+      
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <KeyRound className="h-5 w-5" />
+            Admin Password Management
+          </CardTitle>
+          <CardDescription>
+            Reset admin account passwords. A temporary password will be generated and emailed to the admin.
+            They will be required to change it on first login.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {adminAccounts.map((admin) => (
+            <div 
+              key={admin.email} 
+              className="flex items-center justify-between p-4 border rounded-lg"
+              data-testid={`admin-account-${admin.email}`}
+            >
+              <div>
+                <p className="font-medium">{admin.name}</p>
+                <p className="text-sm text-muted-foreground">{admin.email}</p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleResetPassword(admin.email)}
+                disabled={resetPasswordMutation.isPending}
+                data-testid={`button-reset-password-${admin.email}`}
+              >
+                {resetPasswordMutation.isPending && targetEmail === admin.email ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4 mr-2" />
+                )}
+                Reset Password
+              </Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

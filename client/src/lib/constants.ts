@@ -163,4 +163,5 @@ export const adminLinks = [
   { href: "/admin/tickets", label: "Tickets", icon: "Ticket" },
   { href: "/admin/assets", label: "Assets", icon: "FolderOpen" },
   { href: "/admin/reports", label: "Reports", icon: "BarChart" },
+  { href: "/admin/settings", label: "Settings", icon: "Settings" },
 ];
