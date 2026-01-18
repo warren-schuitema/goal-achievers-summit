@@ -1,10 +1,11 @@
 import {
-  users, events, speakers, eventSpeakers, speakerAllocations, purchases,
+  users, events, speakers, eventSpeakers, speakerAllocations, speakerCodeAllocations, purchases,
   purchaseAttributions, applications, applicationEventAssignments, assets, updates, auditLogs, invitationTokens,
   type User, type InsertUser, type Event, type InsertEvent,
   type Speaker, type InsertSpeaker, type Application, type InsertApplication,
   type Purchase, type InsertPurchase, type Asset, type InsertAsset,
   type Update, type InsertUpdate, type SpeakerAllocation, type InsertSpeakerAllocation,
+  type SpeakerCodeAllocation, type InsertSpeakerCodeAllocation,
   type PurchaseAttribution, type InsertPurchaseAttribution,
   type EventSpeaker, type InsertEventSpeaker, type AuditLog, type InsertAuditLog,
   type InvitationToken, type InsertInvitationToken,
@@ -85,6 +86,12 @@ export interface IStorage {
   getInvitationToken(token: string): Promise<InvitationToken | undefined>;
   getInvitationTokenByEmail(email: string): Promise<InvitationToken | undefined>;
   markInvitationTokenUsed(id: string): Promise<InvitationToken | undefined>;
+  
+  // Speaker code allocation methods for free ticket tracking
+  getSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation | undefined>;
+  getOrCreateSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation>;
+  incrementSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation>;
+  getSpeakerCodeAllocationBySpeakerCode(speakerCode: string, eventType: 'regional' | 'main'): Promise<{ speaker: Speaker; allocation: SpeakerCodeAllocation } | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -468,6 +475,57 @@ export class DatabaseStorage implements IStorage {
       .where(eq(invitationTokens.id, id))
       .returning();
     return token || undefined;
+  }
+
+  // Speaker code allocation methods for free ticket tracking
+  // Regional events: 15 free tickets per speaker code
+  // Main (Orlando) event: 25 free tickets per speaker code
+  
+  async getSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation | undefined> {
+    const [allocation] = await db.select().from(speakerCodeAllocations)
+      .where(and(
+        eq(speakerCodeAllocations.speakerId, speakerId),
+        eq(speakerCodeAllocations.eventType, eventType)
+      ));
+    return allocation || undefined;
+  }
+
+  async getOrCreateSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation> {
+    // Check if allocation exists
+    const existing = await this.getSpeakerCodeAllocation(speakerId, eventType);
+    if (existing) return existing;
+    
+    // Create new allocation with appropriate limits
+    const totalAllocation = eventType === 'regional' ? 15 : 25;
+    const [allocation] = await db.insert(speakerCodeAllocations).values({
+      speakerId,
+      eventType,
+      totalAllocation,
+      usedAllocation: 0
+    }).returning();
+    return allocation;
+  }
+
+  async incrementSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation> {
+    // Get or create the allocation first
+    const allocation = await this.getOrCreateSpeakerCodeAllocation(speakerId, eventType);
+    
+    // Increment used allocation
+    const [updated] = await db.update(speakerCodeAllocations)
+      .set({ usedAllocation: allocation.usedAllocation + 1 })
+      .where(eq(speakerCodeAllocations.id, allocation.id))
+      .returning();
+    return updated;
+  }
+
+  async getSpeakerCodeAllocationBySpeakerCode(speakerCode: string, eventType: 'regional' | 'main'): Promise<{ speaker: Speaker; allocation: SpeakerCodeAllocation } | undefined> {
+    // First find the speaker by code
+    const speaker = await this.getSpeakerByCode(speakerCode);
+    if (!speaker) return undefined;
+    
+    // Get or create the allocation for this speaker and event type
+    const allocation = await this.getOrCreateSpeakerCodeAllocation(speaker.id, eventType);
+    return { speaker, allocation };
   }
 }
 
