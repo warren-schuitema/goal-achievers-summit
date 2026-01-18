@@ -21,6 +21,7 @@ export const users = pgTable("users", {
   bio: text("bio"),
   headshotUrl: text("headshot_url"),
   role: userRoleEnum("role").notNull().default("attendee"),
+  requirePasswordChange: boolean("require_password_change").default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
