@@ -73,6 +73,11 @@ shared/           # Shared code between client/server
 2. **Checkout Protection**: Three-phase flow with rate limiting, math challenge, and intent tokens
 3. **Input Validation**: Email format, quantity limits, buyer name length, event published status
 4. **Role-Based Access**: Protected speaker/admin endpoints require authentication
+5. **Admin Password Management**: Secure temporary password flow with forced change on first login
+   - Admin settings page (/admin/settings) allows resetting admin passwords
+   - Temporary passwords generated as `XXXXXXXX!YYYY` format (randomBytes)
+   - Users with `requirePasswordChange=true` are redirected to /change-password on login
+   - Password change clears the flag and grants full access
 
 #### Production Recommendations
 - Replace math challenge with Google reCAPTCHA v3
