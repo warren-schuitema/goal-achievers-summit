@@ -86,7 +86,7 @@ export default function RegisterPage() {
         password: data.password,
         invitationToken: token,
       });
-      return response;
+      return response.json();
     },
     onSuccess: (data: any) => {
       toast({
