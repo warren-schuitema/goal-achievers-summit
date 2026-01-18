@@ -314,6 +314,56 @@ export async function getSpeakerCodeSales() {
   }
 }
 
+// Sync per-event decisions to HubSpot contact
+export async function syncEventDecisionsToHubSpot(
+  email: string, 
+  eventDecisions: Array<{ eventName: string; city: string; status: string }>
+) {
+  try {
+    const client = await getHubSpotClient();
+    
+    // Format event decisions as a readable string
+    const decisionsString = eventDecisions
+      .map(d => `${d.eventName} (${d.city}): ${d.status.charAt(0).toUpperCase() + d.status.slice(1)}`)
+      .join('; ');
+    
+    // Find existing contact by email
+    const searchResponse = await client.crm.contacts.searchApi.doSearch({
+      filterGroups: [{
+        filters: [{
+          propertyName: 'email',
+          operator: FilterOperatorEnum.Eq,
+          value: email,
+        }]
+      }],
+      properties: ['email'],
+      limit: 1,
+    });
+    
+    if (searchResponse.results.length > 0) {
+      const contactId = searchResponse.results[0].id;
+      
+      // Update contact with event decisions
+      await client.crm.contacts.basicApi.update(contactId, {
+        properties: {
+          gas_event_decisions: decisionsString,
+        }
+      });
+      
+      console.log(`[HubSpot] Updated event decisions for contact ${contactId}: ${decisionsString}`);
+      return contactId;
+    } else {
+      console.log(`[HubSpot] Contact not found for email ${email}, skipping event decision sync`);
+      return null;
+    }
+    
+  } catch (error) {
+    console.error('[HubSpot] Error syncing event decisions:', error);
+    // Don't throw - this is not critical
+    return null;
+  }
+}
+
 // Check if HubSpot is properly configured
 export async function isHubSpotConfigured(): Promise<boolean> {
   try {

@@ -32,6 +32,7 @@ import LoginPage from "@/pages/login";
 import RegisterPage from "@/pages/register";
 import SpeakerHubDashboard from "@/pages/speaker-hub/index";
 import AdminDashboard from "@/pages/admin/index";
+import MyApplicationsPage from "@/pages/my-applications";
 
 function Router() {
   return (
@@ -54,6 +55,7 @@ function Router() {
       <Route path="/speaker-hub/:page" component={SpeakerHubDashboard} />
       <Route path="/admin" component={AdminDashboard} />
       <Route path="/admin/:page" component={AdminDashboard} />
+      <Route path="/my-applications" component={MyApplicationsPage} />
       <Route component={NotFound} />
     </Switch>
   );

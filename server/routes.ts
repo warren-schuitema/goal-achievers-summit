@@ -9,6 +9,7 @@ import {
 import bcrypt from "bcryptjs";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
 import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail } from "./email";
+import { syncEventDecisionsToHubSpot } from "./hubspot";
 import crypto from "crypto";
 import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
@@ -735,6 +736,70 @@ export async function registerRoutes(
     }
   });
 
+  // Get applicant's own applications with per-event decisions (for logged-in users to view their status)
+  app.get("/api/my-applications", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId!;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Get applications by email
+      const allApplications = await storage.getApplications();
+      const myApplications = allApplications.filter(app => app.email === user.email);
+      
+      // Get all events for mapping
+      const events = await storage.getEvents();
+      
+      // For each application, get event assignments with details
+      const applicationsWithDecisions = await Promise.all(
+        myApplications.map(async (app) => {
+          const assignments = await storage.getApplicationEventAssignments(app.id);
+          
+          const eventDecisions = assignments.map(a => {
+            const evt = events.find(e => e.id === a.eventId);
+            return {
+              eventId: a.eventId,
+              eventName: evt?.name || 'Unknown Event',
+              city: evt?.city || '',
+              state: evt?.state || '',
+              eventType: evt?.eventType || 'regional',
+              eventDate: evt?.startDate?.toISOString() || null,
+              status: a.status,
+              reviewNotes: a.reviewNotes,
+              decidedAt: a.decidedAt?.toISOString() || null,
+            };
+          });
+          
+          return {
+            id: app.id,
+            applicationType: app.applicationType,
+            firstName: app.firstName,
+            lastName: app.lastName,
+            email: app.email,
+            company: app.company,
+            status: app.status,
+            createdAt: app.createdAt.toISOString(),
+            eventDecisions,
+            summary: {
+              total: eventDecisions.length,
+              approved: eventDecisions.filter(d => d.status === 'approved').length,
+              denied: eventDecisions.filter(d => d.status === 'denied').length,
+              pending: eventDecisions.filter(d => d.status === 'pending').length,
+            }
+          };
+        })
+      );
+      
+      res.json(applicationsWithDecisions);
+    } catch (error) {
+      console.error("Error fetching user applications:", error);
+      res.status(500).json({ error: "Failed to fetch applications" });
+    }
+  });
+
   // Change password
   app.post("/api/auth/change-password", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
@@ -1077,6 +1142,26 @@ export async function registerRoutes(
             }
           }
         }
+      }
+      
+      // Sync all event decisions to HubSpot
+      if (application) {
+        const allAssignments = await storage.getApplicationEventAssignments(applicationId);
+        const allEvents = await storage.getEvents();
+        
+        const eventDecisions = allAssignments.map(a => {
+          const evt = allEvents.find(e => e.id === a.eventId);
+          return {
+            eventName: evt?.name || 'Unknown Event',
+            city: evt?.city || '',
+            status: a.status,
+          };
+        });
+        
+        // Async sync to HubSpot (don't block response)
+        syncEventDecisionsToHubSpot(application.email, eventDecisions).catch(err => {
+          console.error("Error syncing event decisions to HubSpot:", err);
+        });
       }
       
       res.json(assignment);
