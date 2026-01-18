@@ -238,10 +238,40 @@ export async function registerRoutes(
       // Mark the invitation as used
       await storage.markInvitationTokenUsed(invitation.id);
 
-      // If this is a speaker registration, link their application
+      // If this is a speaker registration, create speaker profile and allocations based on approved events
       if (invitation.applicationId && invitation.role === 'speaker') {
-        // Update application status if needed
-        await storage.updateApplicationStatus(invitation.applicationId, 'approved', 'system', 'User registered via invitation');
+        // Create speaker profile
+        const speakerCode = `SPEAK-${firstName.toUpperCase().slice(0, 4)}${Date.now().toString(36).toUpperCase().slice(-4)}`;
+        
+        // Get application details
+        const application = await storage.getApplication(invitation.applicationId);
+        
+        const speaker = await storage.createSpeaker({
+          userId: user.id,
+          speakerCode,
+          speakingTopics: application?.message || undefined,
+          socialLinks: application?.socialLinks || undefined,
+        });
+
+        // Create speaker allocations based on APPROVED event assignments only
+        const approvedAssignments = await storage.getApprovedEventsForApplication(invitation.applicationId);
+        const allEvents = await storage.getEvents();
+        const eventMap = new Map(allEvents.map(e => [e.id, e]));
+        
+        for (const assignment of approvedAssignments) {
+          const event = eventMap.get(assignment.eventId);
+          if (event) {
+            const allocationAmount = event.eventType === 'main' ? 25 : 15;
+            await storage.createSpeakerAllocation({
+              speakerId: speaker.id,
+              eventId: event.id,
+              totalAllocation: allocationAmount,
+              usedAllocation: 0,
+            });
+          }
+        }
+        
+        console.log(`Created speaker profile for ${email} with ${approvedAssignments.length} event allocations`);
       }
 
       // Regenerate session on registration to prevent session fixation
@@ -664,6 +694,47 @@ export async function registerRoutes(
     }
   });
 
+  // Get speaker approved events with allocations breakdown
+  app.get("/api/speaker/approved-events", requireRole("speaker"), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const speaker = await storage.getSpeakerByUserId(req.session?.userId!);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker profile not found" });
+      }
+
+      const allocations = await storage.getSpeakerAllocations(speaker.id);
+      const events = await storage.getEvents();
+      
+      const approvedEvents = allocations.map(alloc => {
+        const event = events.find(e => e.id === alloc.eventId);
+        return {
+          eventId: alloc.eventId,
+          eventName: event?.name || 'Unknown Event',
+          city: event?.city || '',
+          state: event?.state || '',
+          eventType: event?.eventType || 'regional',
+          eventDate: event?.startDate?.toISOString() || null,
+          allocation: alloc.totalAllocation,
+          usedAllocation: alloc.usedAllocation,
+          remainingAllocation: alloc.totalAllocation - alloc.usedAllocation,
+        };
+      });
+      
+      const totalAllocation = allocations.reduce((sum, a) => sum + a.totalAllocation, 0);
+      const totalUsed = allocations.reduce((sum, a) => sum + a.usedAllocation, 0);
+      
+      res.json({
+        approvedEvents,
+        totalAllocation,
+        totalUsed,
+        totalRemaining: totalAllocation - totalUsed,
+      });
+    } catch (error) {
+      console.error("Error fetching approved events:", error);
+      res.status(500).json({ error: "Failed to fetch approved events" });
+    }
+  });
+
   // Change password
   app.post("/api/auth/change-password", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
@@ -859,7 +930,7 @@ export async function registerRoutes(
             await storage.updateUser(existingUser.id, { role });
           }
 
-          // For speakers, also create the speaker profile
+          // For speakers, create the speaker profile and allocations based on approved event assignments
           if (application.applicationType === "speaker") {
             const existingSpeaker = await storage.getSpeakerByUserId(existingUser.id);
             if (!existingSpeaker) {
@@ -871,16 +942,22 @@ export async function registerRoutes(
                 socialLinks: application.socialLinks || undefined,
               });
 
-              // Create speaker allocations for all published events
-              const allEvents = await storage.getPublishedEvents();
-              for (const event of allEvents) {
-                const allocationAmount = event.eventType === 'main' ? 25 : 15;
-                await storage.createSpeakerAllocation({
-                  speakerId: speaker.id,
-                  eventId: event.id,
-                  totalAllocation: allocationAmount,
-                  usedAllocation: 0,
-                });
+              // Create speaker allocations based on APPROVED event assignments only
+              const approvedAssignments = await storage.getApprovedEventsForApplication(application.id);
+              const allEvents = await storage.getEvents();
+              const eventMap = new Map(allEvents.map(e => [e.id, e]));
+              
+              for (const assignment of approvedAssignments) {
+                const event = eventMap.get(assignment.eventId);
+                if (event) {
+                  const allocationAmount = event.eventType === 'main' ? 25 : 15;
+                  await storage.createSpeakerAllocation({
+                    speakerId: speaker.id,
+                    eventId: event.id,
+                    totalAllocation: allocationAmount,
+                    usedAllocation: 0,
+                  });
+                }
               }
             }
           }
@@ -971,27 +1048,32 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Event assignment not found" });
       }
       
-      // If approving a speaker for an event, create speaker allocation
+      // Handle speaker allocations based on event approval/denial
       const application = await storage.getApplication(applicationId);
-      if (application && application.applicationType === 'speaker' && status === 'approved') {
+      if (application && application.applicationType === 'speaker') {
         // Check if user exists and has speaker profile
         const existingUser = await storage.getUserByEmail(application.email);
         if (existingUser) {
           const speaker = await storage.getSpeakerByUserId(existingUser.id);
           if (speaker) {
-            // Check if allocation exists for this event
-            const existingAllocation = await storage.getSpeakerAllocation(speaker.id, assignment.eventId);
-            if (!existingAllocation) {
-              const event = await storage.getEvent(assignment.eventId);
-              if (event) {
-                const allocationAmount = event.eventType === 'main' ? 25 : 15;
-                await storage.createSpeakerAllocation({
-                  speakerId: speaker.id,
-                  eventId: event.id,
-                  totalAllocation: allocationAmount,
-                  usedAllocation: 0,
-                });
+            if (status === 'approved') {
+              // Create allocation if it doesn't exist
+              const existingAllocation = await storage.getSpeakerAllocation(speaker.id, assignment.eventId);
+              if (!existingAllocation) {
+                const event = await storage.getEvent(assignment.eventId);
+                if (event) {
+                  const allocationAmount = event.eventType === 'main' ? 25 : 15;
+                  await storage.createSpeakerAllocation({
+                    speakerId: speaker.id,
+                    eventId: event.id,
+                    totalAllocation: allocationAmount,
+                    usedAllocation: 0,
+                  });
+                }
               }
+            } else if (status === 'denied') {
+              // Remove allocation if event is denied
+              await storage.deleteSpeakerAllocation(speaker.id, assignment.eventId);
             }
           }
         }

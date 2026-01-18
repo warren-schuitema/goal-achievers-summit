@@ -40,6 +40,7 @@ export interface IStorage {
   getSpeakerAllocations(speakerId: string): Promise<SpeakerAllocation[]>;
   createSpeakerAllocation(allocation: InsertSpeakerAllocation): Promise<SpeakerAllocation>;
   updateSpeakerAllocation(id: string, usedAllocation: number): Promise<SpeakerAllocation | undefined>;
+  deleteSpeakerAllocation(speakerId: string, eventId: string): Promise<void>;
   
   getApplications(): Promise<Application[]>;
   getApplication(id: string): Promise<Application | undefined>;
@@ -231,6 +232,14 @@ export class DatabaseStorage implements IStorage {
       .where(eq(speakerAllocations.id, id))
       .returning();
     return allocation || undefined;
+  }
+
+  async deleteSpeakerAllocation(speakerId: string, eventId: string): Promise<void> {
+    await db.delete(speakerAllocations)
+      .where(and(
+        eq(speakerAllocations.speakerId, speakerId),
+        eq(speakerAllocations.eventId, eventId)
+      ));
   }
 
   async getApplications(): Promise<Application[]> {

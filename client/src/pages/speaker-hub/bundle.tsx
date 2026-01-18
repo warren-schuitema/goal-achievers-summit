@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Loader2, Search, ChevronDown, Mail, Package } from "lucide-react";
+import { Loader2, Search, Mail, Package, MapPin, Calendar, Ticket, Info } from "lucide-react";
 import { useState } from "react";
 import {
   Accordion,
@@ -10,6 +10,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { Separator } from "@/components/ui/separator";
 
 interface BundleProps {
   profile: {
@@ -38,6 +39,25 @@ interface Attribution {
   };
 }
 
+interface ApprovedEvent {
+  eventId: string;
+  eventName: string;
+  city: string;
+  state: string;
+  eventType: string;
+  eventDate: string | null;
+  allocation: number;
+  usedAllocation: number;
+  remainingAllocation: number;
+}
+
+interface ApprovedEventsData {
+  approvedEvents: ApprovedEvent[];
+  totalAllocation: number;
+  totalUsed: number;
+  totalRemaining: number;
+}
+
 interface SpeakerStats {
   totalRegistrants: number;
   includedTicketsUsed: number;
@@ -51,11 +71,15 @@ export default function BundlePage({ profile }: BundleProps) {
     queryKey: ['/api/speaker/stats'],
   });
 
+  const { data: approvedEventsData, isLoading: eventsLoading } = useQuery<ApprovedEventsData>({
+    queryKey: ['/api/speaker/approved-events'],
+  });
+
   const { data: attributions, isLoading: attributionsLoading } = useQuery<Attribution[]>({
     queryKey: ['/api/speaker/attributions'],
   });
 
-  const isLoading = statsLoading || attributionsLoading;
+  const isLoading = statsLoading || attributionsLoading || eventsLoading;
 
   const includedTickets = attributions?.filter(a => a.isIncludedTicket) || [];
   const filteredTickets = includedTickets.filter(ticket =>
@@ -63,9 +87,10 @@ export default function BundlePage({ profile }: BundleProps) {
     ticket.purchase.buyerEmail.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const bundleSize = stats?.totalAllocation || 25;
-  const ticketsUsed = stats?.includedTicketsUsed || 0;
-  const ticketsRemaining = bundleSize - ticketsUsed;
+  const approvedEvents = approvedEventsData?.approvedEvents || [];
+  const totalAllocation = approvedEventsData?.totalAllocation || stats?.totalAllocation || 0;
+  const ticketsUsed = approvedEventsData?.totalUsed || stats?.includedTicketsUsed || 0;
+  const ticketsRemaining = totalAllocation - ticketsUsed;
 
   if (isLoading) {
     return (
@@ -87,8 +112,8 @@ export default function BundlePage({ profile }: BundleProps) {
         <h2 className="text-xl font-semibold mb-4">Speaker Starter Registration Bundle</h2>
         <p className="text-muted-foreground mb-6">
           The <strong>Speaker Starter Registration Bundle</strong> is an essential package for all Goal Achievers Summit speakers. 
-          This bundle includes <strong>{bundleSize} uniquely coded tickets</strong> priced at $2,500 (or $100 per ticket), 
-          which are tied directly to your speaker profile. These tickets allow you to engage your audience, promote the event, 
+          Based on your approved event assignments, you receive <strong>{totalAllocation} uniquely coded tickets</strong> tied 
+          directly to your speaker profile. These tickets allow you to engage your audience, promote the event, 
           and start earning credit toward your speaker fee.
         </p>
 
@@ -98,19 +123,87 @@ export default function BundlePage({ profile }: BundleProps) {
             <p className="font-medium">{profile.user.lastName}</p>
           </div>
           <div>
-            <p className="text-muted-foreground">Purchase Date</p>
-            <p className="font-medium">-</p>
+            <p className="text-muted-foreground">Approved Events</p>
+            <p className="font-medium">{approvedEvents.length}</p>
           </div>
           <div>
-            <p className="text-muted-foreground">Stripe Payment ID</p>
-            <p className="font-medium text-muted-foreground">-</p>
+            <p className="text-muted-foreground">Total Allocation</p>
+            <p className="font-medium">{totalAllocation} tickets</p>
           </div>
         </div>
       </Card>
 
       <Card className="p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Ticket className="h-5 w-5 text-gold-dark" />
+          <h2 className="text-xl font-semibold">Your Ticket Allocation Breakdown</h2>
+        </div>
+        
+        {approvedEvents.length > 0 ? (
+          <div className="space-y-4">
+            <div className="grid gap-3">
+              {approvedEvents.map((event) => (
+                <div 
+                  key={event.eventId}
+                  className="flex items-center justify-between p-4 rounded-lg border bg-muted/30"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className={`p-2 rounded-lg ${event.eventType === 'main' ? 'bg-gold/10' : 'bg-blue-500/10'}`}>
+                      <MapPin className={`h-4 w-4 ${event.eventType === 'main' ? 'text-gold-dark' : 'text-blue-600'}`} />
+                    </div>
+                    <div>
+                      <p className="font-medium">{event.city}, {event.state}</p>
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Calendar className="h-3 w-3" />
+                        <span>
+                          {event.eventDate 
+                            ? new Date(event.eventDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                            : 'Date TBD'}
+                        </span>
+                        {event.eventType === 'main' && (
+                          <Badge variant="secondary" className="ml-2 text-xs">Main Event</Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="text-right">
+                    <p className="font-semibold text-lg">{event.allocation} tickets</p>
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground">{event.usedAllocation} used</span>
+                      <Separator orientation="vertical" className="h-4" />
+                      <span className={event.remainingAllocation > 0 ? "text-green-600" : "text-muted-foreground"}>
+                        {event.remainingAllocation} remaining
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            
+            <div className="flex items-center gap-2 p-4 bg-gold/5 border border-gold/20 rounded-lg">
+              <Info className="h-4 w-4 text-gold-dark flex-shrink-0" />
+              <p className="text-sm text-muted-foreground">
+                <strong>Regional events</strong> include 15 credited tickets each. 
+                The <strong>Orlando main event</strong> includes 25 credited tickets. 
+                Your total allocation is calculated based on all approved event assignments.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="text-center py-8 text-muted-foreground">
+            <Ticket className="h-12 w-12 mx-auto mb-3 opacity-50" />
+            <p className="font-medium">No approved event assignments yet</p>
+            <p className="text-sm mt-1">
+              Once your event applications are approved, your ticket allocations will appear here.
+            </p>
+          </div>
+        )}
+      </Card>
+
+      <Card className="p-6">
         <h2 className="text-xl font-semibold mb-2">Speaker Starter Ticket Bundle</h2>
-        <p className="text-muted-foreground mb-4">Assign your first {bundleSize} tickets.</p>
+        <p className="text-muted-foreground mb-4">Track your assigned tickets across all events.</p>
 
         <div className="relative mb-6">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -128,7 +221,7 @@ export default function BundlePage({ profile }: BundleProps) {
             <Package className="h-5 w-5 text-gold-dark" />
             <div>
               <p className="font-medium">Bundle Status</p>
-              <p className="text-sm text-muted-foreground">{ticketsUsed} of {bundleSize} tickets assigned</p>
+              <p className="text-sm text-muted-foreground">{ticketsUsed} of {totalAllocation} tickets assigned</p>
             </div>
           </div>
           <Badge variant={ticketsRemaining > 0 ? "secondary" : "destructive"}>
@@ -146,7 +239,7 @@ export default function BundlePage({ profile }: BundleProps) {
                       <div className="h-14 w-14 bg-gray-800 rounded flex items-center justify-center flex-shrink-0">
                         <div className="text-center text-white">
                           <p className="text-xs">AVA</p>
-                          <p className="text-lg font-bold">{bundleSize}</p>
+                          <p className="text-lg font-bold">{totalAllocation}</p>
                           <p className="text-[10px]">BUNDLE</p>
                         </div>
                       </div>
