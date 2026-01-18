@@ -45,7 +45,7 @@ export default function LoginPage() {
     mutationFn: async (data: LoginFormValues) => {
       setLoginError(null);
       const response = await apiRequest("POST", "/api/auth/login", data);
-      return response;
+      return response.json();
     },
     onSuccess: (data: any) => {
       toast({
