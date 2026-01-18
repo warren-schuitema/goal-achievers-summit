@@ -97,20 +97,26 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteUser(id: string): Promise<void> {
-    // Delete speaker profile if exists
+    // Get user and speaker info first before deleting anything
+    const user = await this.getUser(id);
     const speaker = await this.getSpeakerByUserId(id);
+    
+    // Delete speaker-related records first (before deleting speaker)
     if (speaker) {
+      // Delete dependent records before the speaker record
       await db.delete(speakerAllocations).where(eq(speakerAllocations.speakerId, speaker.id));
       await db.delete(purchaseAttributions).where(eq(purchaseAttributions.speakerId, speaker.id));
       await db.delete(eventSpeakers).where(eq(eventSpeakers.speakerId, speaker.id));
+      // Now delete the speaker record
       await db.delete(speakers).where(eq(speakers.id, speaker.id));
     }
+    
     // Delete invitation tokens for this email
-    const user = await this.getUser(id);
     if (user) {
       await db.delete(invitationTokens).where(eq(invitationTokens.email, user.email));
     }
-    // Delete user
+    
+    // Delete user last
     await db.delete(users).where(eq(users.id, id));
   }
 
