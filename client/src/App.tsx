@@ -35,6 +35,8 @@ import SpeakerHubDashboard from "@/pages/speaker-hub/index";
 import AdminDashboard from "@/pages/admin/index";
 import AdminSpeakerDetailPage from "@/pages/admin/speaker-detail";
 import MyApplicationsPage from "@/pages/my-applications";
+import CheckoutPage from "@/pages/checkout";
+import CheckoutSuccessPage from "@/pages/checkout-success";
 
 function Router() {
   return (
@@ -60,6 +62,8 @@ function Router() {
       <Route path="/admin/speakers/:id" component={AdminSpeakerDetailPage} />
       <Route path="/admin/:page" component={AdminDashboard} />
       <Route path="/my-applications" component={MyApplicationsPage} />
+      <Route path="/events/:slug/checkout" component={CheckoutPage} />
+      <Route path="/checkout/success" component={CheckoutSuccessPage} />
       <Route component={NotFound} />
     </Switch>
   );

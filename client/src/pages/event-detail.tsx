@@ -374,7 +374,7 @@ export default function EventDetailPage() {
                 </div>
               </div>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href={`/checkout/${event.slug}`}>
+                <Link href={`/events/${event.slug}/checkout`}>
                   <Button
                     size="lg"
                     className="bg-gold-dark hover:bg-gold-dark/90 text-white gap-2"
@@ -660,7 +660,7 @@ export default function EventDetailPage() {
              currentTier === "early_bird" ? " Early Bird pricing is available now." :
              " Register now to secure your spot."}
           </p>
-          <Link href={`/checkout/${event.slug}`}>
+          <Link href={`/events/${event.slug}/checkout`}>
             <Button
               size="lg"
               className="bg-white text-gold-dark hover:bg-white/90 gap-2 text-lg px-8 py-6 rounded-full"
