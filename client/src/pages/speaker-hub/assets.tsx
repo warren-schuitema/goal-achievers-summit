@@ -3,6 +3,14 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Loader2, Download, Image as ImageIcon, FileImage } from "lucide-react";
 
+import logoLight from "@assets/Goal_Achievers_Summit_2025_-_Light_1768761045509.png";
+import logoMiniDark from "@assets/Goal_Achievers_Summit_Mini_-_Dark_1768761045508.png";
+import logoMiniLight from "@assets/Goal_Achievers_Summit_Mini_-_Light_1768761045508.png";
+import twitterCover from "@assets/Twitter_Cover_Image_1768681700821.png";
+import facebookCover from "@assets/Facebook_Cover_Image_1768681700820.png";
+import linkedinPersonalCover from "@assets/LinkedIn_Personal_Profile_Cover_Image_1768681700820.png";
+import linkedinCompanyCover from "@assets/LinkedIn_Company_Cover_Image_1768681700820.png";
+
 interface AssetsProps {
   profile: {
     user: {
@@ -40,26 +48,40 @@ export default function AssetsPage({ profile }: AssetsProps) {
   const summitGraphics = assets?.filter(a => a.category === 'summit') || [];
   const speakerGraphics = assets?.filter(a => a.category === 'speaker') || [];
 
-  const placeholderSummitAssets = [
-    { id: '1', name: 'Goal Achievers Summit 2026 - Dark', description: 'Goal Achievers Summit official logo', fileUrl: '#', fileType: 'image/png' },
-    { id: '2', name: 'Goal Achievers Summit 2026 - Light', description: 'Goal Achievers Summit official logo', fileUrl: '#', fileType: 'image/png' },
-    { id: '3', name: 'Goal Achievers Summit Mini - Dark', description: 'Goal Achievers Summit official logo', fileUrl: '#', fileType: 'image/png' },
-    { id: '4', name: 'Goal Achievers Summit Mini - Light', description: 'Goal Achievers Summit official logo', fileUrl: '#', fileType: 'image/png' },
-    { id: '5', name: 'X (Twitter) Cover (Landscape)', description: 'A graphic promotional asset for you to use where ever you like.', fileUrl: '#', fileType: 'image/png' },
-    { id: '6', name: 'Facebook Cover (Landscape)', description: 'A graphic promotional asset for you to use where ever you like.', fileUrl: '#', fileType: 'image/png' },
-    { id: '7', name: 'LinkedIn Cover Personal (Landscape)', description: 'A graphic promotional asset for you to use where ever you like.', fileUrl: '#', fileType: 'image/png' },
-    { id: '8', name: 'LinkedIn Cover Company (Landscape)', description: 'A graphic promotional asset for you to use where ever you like.', fileUrl: '#', fileType: 'image/png' },
+  const logoAssets = [
+    { id: 'logo-1', name: 'Goal Achievers Summit 2026 - Light', description: 'Official light version logo for use on dark backgrounds', fileUrl: logoLight, fileType: 'image/png' },
+    { id: 'logo-2', name: 'Goal Achievers Summit Mini - Dark', description: 'Compact dark version logo for smaller placements', fileUrl: logoMiniDark, fileType: 'image/png' },
+    { id: 'logo-3', name: 'Goal Achievers Summit Mini - Light', description: 'Compact light version logo for smaller placements', fileUrl: logoMiniLight, fileType: 'image/png' },
   ];
+
+  const socialMediaAssets = [
+    { id: 'social-1', name: 'X (Twitter) Cover', description: 'Header image for your X (Twitter) profile', fileUrl: twitterCover, fileType: 'image/png' },
+    { id: 'social-2', name: 'Facebook Cover', description: 'Cover photo for your Facebook page', fileUrl: facebookCover, fileType: 'image/png' },
+    { id: 'social-3', name: 'LinkedIn Personal Cover', description: 'Background image for your personal LinkedIn profile', fileUrl: linkedinPersonalCover, fileType: 'image/png' },
+    { id: 'social-4', name: 'LinkedIn Company Cover', description: 'Background image for your company LinkedIn page', fileUrl: linkedinCompanyCover, fileType: 'image/png' },
+  ];
+
+  const placeholderSummitAssets = summitGraphics.length > 0 ? summitGraphics : [...logoAssets, ...socialMediaAssets];
 
   const placeholderSpeakerAssets = [
-    { id: 's1', name: `${profile.user.firstName} ${profile.user.lastName} - Facebook Post (Landscape)`, description: 'A graphic promotional asset for you to use where ever you like.', fileUrl: '#', fileType: 'image/png' },
-    { id: 's2', name: `${profile.user.firstName} ${profile.user.lastName} - LinkedIn Post (Square)`, description: 'A graphic promotional asset for you to use where ever you like.', fileUrl: '#', fileType: 'image/png' },
-    { id: 's3', name: `${profile.user.firstName} ${profile.user.lastName} - Instagram Post (Wide)`, description: 'A graphic promotional asset for you to use where ever you like.', fileUrl: '#', fileType: 'image/png' },
-    { id: 's4', name: `${profile.user.firstName} ${profile.user.lastName} - Thread Post (Landscape)`, description: 'A graphic promotional asset for you to use where ever you like.', fileUrl: '#', fileType: 'image/png' },
+    { id: 's1', name: `${profile.user.firstName} ${profile.user.lastName} - Facebook Post`, description: 'Personalized speaker promotional graphic for Facebook', fileUrl: '#', fileType: 'image/png' },
+    { id: 's2', name: `${profile.user.firstName} ${profile.user.lastName} - LinkedIn Post`, description: 'Personalized speaker promotional graphic for LinkedIn', fileUrl: '#', fileType: 'image/png' },
+    { id: 's3', name: `${profile.user.firstName} ${profile.user.lastName} - Instagram Post`, description: 'Personalized speaker promotional graphic for Instagram', fileUrl: '#', fileType: 'image/png' },
+    { id: 's4', name: `${profile.user.firstName} ${profile.user.lastName} - Thread Post`, description: 'Personalized speaker promotional graphic for Threads', fileUrl: '#', fileType: 'image/png' },
   ];
 
-  const displaySummitAssets = summitGraphics.length > 0 ? summitGraphics : placeholderSummitAssets;
+  const displaySummitAssets = placeholderSummitAssets;
   const displaySpeakerAssets = speakerGraphics.length > 0 ? speakerGraphics : placeholderSpeakerAssets;
+
+  const handleDownload = (fileUrl: string, fileName: string) => {
+    const extension = fileUrl.split('.').pop()?.toLowerCase() || 'png';
+    const link = document.createElement('a');
+    link.href = fileUrl;
+    link.download = fileName.replace(/\s+/g, '_') + '.' + extension;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   return (
     <div className="p-6 md:p-8 space-y-8">
@@ -86,11 +108,7 @@ export default function AssetsPage({ profile }: AssetsProps) {
               <Button 
                 className="w-full bg-gold-dark hover:bg-gold-dark/90 text-white"
                 disabled={asset.fileUrl === '#'}
-                onClick={() => {
-                  if (asset.fileUrl !== '#') {
-                    window.open(asset.fileUrl, '_blank');
-                  }
-                }}
+                onClick={() => handleDownload(asset.fileUrl, asset.name)}
                 data-testid={`button-download-${asset.id}`}
               >
                 <Download className="h-4 w-4 mr-2" />
@@ -122,11 +140,7 @@ export default function AssetsPage({ profile }: AssetsProps) {
                 <Button 
                   className="w-full bg-gold-dark hover:bg-gold-dark/90 text-white"
                   disabled={asset.fileUrl === '#'}
-                  onClick={() => {
-                    if (asset.fileUrl !== '#') {
-                      window.open(asset.fileUrl, '_blank');
-                    }
-                  }}
+                  onClick={() => handleDownload(asset.fileUrl, asset.name)}
                   data-testid={`button-download-speaker-${asset.id}`}
                 >
                   <Download className="h-4 w-4 mr-2" />
