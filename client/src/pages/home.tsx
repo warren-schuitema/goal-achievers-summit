@@ -46,13 +46,6 @@ const features = [
 const testimonials = [
   {
     id: "1",
-    quote: "The structure of the Goal Achievers Summit speaker fee is an exceptional and well-designed program for professional speakers who want to innovate and effectively grow their speaking business.",
-    name: "Jim Rhode",
-    title: "CSP, Past President",
-    company: "National Speakers Association",
-  },
-  {
-    id: "2",
     quote: "This Summit changed my perspective on goal setting. I left with a clear action plan and the motivation to pursue my dreams with renewed purpose.",
     name: "Sarah Mitchell",
     title: "Entrepreneur",
@@ -164,10 +157,20 @@ export default function HomePage() {
             className="mb-12"
           />
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {featuredSpeakers.map((speaker) => (
-              <SpeakerCard key={speaker.id} {...speaker} />
-            ))}
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center justify-center z-10">
+              <div className="bg-gold-dark/95 text-white px-8 py-4 rounded-lg shadow-lg">
+                <p className="text-lg font-semibold text-center">Coming Soon</p>
+                <p className="text-sm text-white/80 text-center">2026 Speaker Lineup Being Finalized</p>
+              </div>
+            </div>
+            <div className="opacity-40 pointer-events-none">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                {featuredSpeakers.map((speaker) => (
+                  <SpeakerCard key={speaker.id} {...speaker} />
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="text-center mt-12">

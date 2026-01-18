@@ -25,7 +25,7 @@ export default function EventsPage() {
               <span className="text-gold-dark dark:text-gold">Summit Experience</span>
             </h1>
             <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
-              Join us at one of six regional one-day summits across the nation, or experience 
+              Join us at one of six regional one-day summits across the nation, then experience 
               the culminating 2-day international gathering in Orlando.
             </p>
           </div>

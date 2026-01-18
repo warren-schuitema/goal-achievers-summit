@@ -94,6 +94,93 @@ const faqs = [
   },
 ];
 
+const cityAttractions: Record<string, { title: string; description: string; attractions: string[] }> = {
+  Denver: {
+    title: "Explore the Mile High City",
+    description: "Extend your stay and discover everything Denver has to offer. From stunning mountain views to world-class dining, Denver is the perfect destination to combine professional growth with adventure.",
+    attractions: [
+      "Red Rocks Amphitheatre - iconic outdoor venue with stunning natural acoustics",
+      "Rocky Mountain National Park - just an hour away for breathtaking alpine scenery",
+      "Denver Art Museum - world-renowned collection in a stunning architectural landmark",
+      "Larimer Square - historic block with boutiques, restaurants, and nightlife",
+      "Denver Botanic Gardens - beautiful urban oasis with diverse plant collections",
+      "Coors Field and Sports District - catch a game or explore downtown entertainment"
+    ]
+  },
+  Dallas: {
+    title: "Discover Big D",
+    description: "Experience the vibrant culture, excellent cuisine, and rich history of Dallas. Extend your stay to explore one of Texas's most dynamic cities.",
+    attractions: [
+      "Dallas Arts District - largest urban arts district in the nation",
+      "The Sixth Floor Museum at Dealey Plaza - historic site of JFK's assassination",
+      "AT&T Stadium - home of the Dallas Cowboys and major events",
+      "Deep Ellum - eclectic neighborhood with live music, art, and dining",
+      "Dallas Arboretum and Botanical Garden - 66 acres of stunning gardens",
+      "Bishop Arts District - charming area with local shops and restaurants"
+    ]
+  },
+  Chicago: {
+    title: "Experience the Windy City",
+    description: "Chicago offers world-class architecture, incredible food, and unforgettable entertainment. Make your trip memorable with these must-see attractions.",
+    attractions: [
+      "Millennium Park and Cloud Gate (The Bean) - iconic public art and green space",
+      "Art Institute of Chicago - one of the world's greatest art museums",
+      "Navy Pier - lakefront entertainment destination with dining and attractions",
+      "Magnificent Mile - premier shopping and dining on Michigan Avenue",
+      "Willis Tower Skydeck - breathtaking views from the 103rd floor",
+      "Chicago River Architecture Cruise - explore the city's famous skyline by boat"
+    ]
+  },
+  Phoenix: {
+    title: "Discover the Valley of the Sun",
+    description: "Phoenix offers stunning desert landscapes, outdoor adventures, and a thriving culinary scene. Extend your stay to experience the best of Arizona.",
+    attractions: [
+      "Camelback Mountain - challenging hike with panoramic city views",
+      "Desert Botanical Garden - showcase of desert plants from around the world",
+      "Heard Museum - world-renowned collection of American Indian art",
+      "Old Town Scottsdale - western charm with galleries, shops, and restaurants",
+      "South Mountain Park - one of the largest municipal parks in the nation",
+      "Taliesin West - Frank Lloyd Wright's desert masterpiece and architecture school"
+    ]
+  },
+  Seattle: {
+    title: "Explore the Emerald City",
+    description: "Seattle combines natural beauty with urban sophistication. From coffee culture to tech innovation, there's something for everyone in the Pacific Northwest.",
+    attractions: [
+      "Pike Place Market - iconic public market with fresh produce and crafts",
+      "Space Needle - the city's famous observation tower with stunning views",
+      "Museum of Pop Culture (MoPOP) - interactive music, sci-fi, and pop culture exhibits",
+      "Chihuly Garden and Glass - breathtaking glass art installations",
+      "Seattle Waterfront - scenic walks, aquarium, and ferry rides",
+      "Olympic and Rainier National Parks - world-class nature just hours away"
+    ]
+  },
+  Atlanta: {
+    title: "Explore the Capital of the South",
+    description: "Atlanta blends rich history with modern innovation. Experience Southern hospitality, incredible food, and cultural landmarks during your visit.",
+    attractions: [
+      "Georgia Aquarium - one of the largest aquariums in the world",
+      "World of Coca-Cola - interactive experience at the home of Coca-Cola",
+      "Martin Luther King Jr. National Historical Park - birthplace and legacy",
+      "Atlanta BeltLine - urban trail connecting neighborhoods with art and dining",
+      "Piedmont Park - beautiful urban green space in the heart of the city",
+      "Ponce City Market - food hall and rooftop entertainment in historic building"
+    ]
+  },
+  Orlando: {
+    title: "Orlando, Florida - #1 New Year's Eve Destination",
+    description: "Ring in the New Year in style at Orlando, Florida - voted the #1 New Year's Eve destination in the United States. The Summit takes place just minutes from the Universal Epic Center, providing easy access to both professional growth and world-class entertainment. Extend your stay and enjoy incredible attractions, dining, and entertainment options with your family. Make this a trip that combines purpose with pleasure!",
+    attractions: [
+      "Walt Disney World Resort - the most magical place on Earth",
+      "Universal Orlando Resort - thrilling theme parks and CityWalk entertainment",
+      "SeaWorld Orlando - marine life exhibits and exciting rides",
+      "ICON Park - observation wheel, attractions, and dining on I-Drive",
+      "Kennedy Space Center - just an hour away for space exploration",
+      "Disney Springs - world-class shopping, dining, and entertainment"
+    ]
+  }
+};
+
 export default function EventDetailPage() {
   const [, params] = useRoute("/events/:slug");
 
@@ -537,6 +624,30 @@ export default function EventDetailPage() {
           </Accordion>
         </div>
       </section>
+
+      {cityAttractions[event.city] && (
+        <section className="py-16 md:py-24 bg-muted/30">
+          <div className="max-w-4xl mx-auto px-6 md:px-8">
+            <SectionHeader
+              title={cityAttractions[event.city].title}
+              subtitle={cityAttractions[event.city].description}
+              centered
+              className="mb-12"
+            />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {cityAttractions[event.city].attractions.map((attraction, index) => (
+                <Card key={index} className="p-4 flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-gold/10 flex items-center justify-center flex-shrink-0">
+                    <MapPin className="h-4 w-4 text-gold-dark dark:text-gold" />
+                  </div>
+                  <p className="text-sm text-muted-foreground">{attraction}</p>
+                </Card>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="py-16 md:py-24 bg-gold-dark text-white">
         <div className="max-w-4xl mx-auto px-6 md:px-8 text-center">

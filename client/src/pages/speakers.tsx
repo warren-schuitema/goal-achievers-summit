@@ -78,10 +78,20 @@ export default function SpeakersPage() {
             className="mb-12"
           />
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {mockSpeakers.map((speaker) => (
-              <SpeakerCard key={speaker.id} {...speaker} />
-            ))}
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center justify-center z-10">
+              <div className="bg-gold-dark/95 text-white px-8 py-4 rounded-lg shadow-lg">
+                <p className="text-lg font-semibold text-center">Coming Soon</p>
+                <p className="text-sm text-white/80 text-center">2026 Speaker Lineup Being Finalized</p>
+              </div>
+            </div>
+            <div className="opacity-40 pointer-events-none">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                {mockSpeakers.map((speaker) => (
+                  <SpeakerCard key={speaker.id} {...speaker} />
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="text-center mt-12 p-6 bg-muted/50 rounded-lg">
@@ -105,32 +115,6 @@ export default function SpeakersPage() {
                 communicate across professional and life stages, and help attendees move 
                 from vision to execution and measurable victory.
               </p>
-
-              <Card className="p-6 bg-gradient-to-br from-gold/10 to-gold-dark/10">
-                <h3 className="font-semibold text-lg mb-4">Speaker Compensation</h3>
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center p-3 bg-background rounded-lg">
-                    <span>30+ Registrants</span>
-                    <span className="font-bold text-gold-dark dark:text-gold">$3,200</span>
-                  </div>
-                  <div className="flex justify-between items-center p-3 bg-background rounded-lg">
-                    <span>50 Registrants</span>
-                    <span className="font-bold text-gold-dark dark:text-gold">$5,525</span>
-                  </div>
-                  <div className="flex justify-between items-center p-3 bg-background rounded-lg">
-                    <span>75 Registrants</span>
-                    <span className="font-bold text-gold-dark dark:text-gold">$9,200</span>
-                  </div>
-                  <div className="flex justify-between items-center p-3 bg-background rounded-lg">
-                    <span>100 Registrants</span>
-                    <span className="font-bold text-gold-dark dark:text-gold">$12,500</span>
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground mt-4">
-                  Speaker fees are calculated following the conclusion of the Summit and 
-                  paid within 7 business days after final registration reconciliation.
-                </p>
-              </Card>
 
               <Link href="/speak">
                 <Button className="gap-2 bg-gold-dark hover:bg-gold-dark/90 text-white" data-testid="button-apply-speaker">
