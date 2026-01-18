@@ -149,6 +149,92 @@ export async function sendApplicationNotification(data: ApplicationData): Promis
   }
 }
 
+export async function sendInvitationEmail(data: {
+  email: string;
+  firstName: string;
+  lastName: string;
+  applicationType: string;
+  invitationToken: string;
+  baseUrl: string;
+}): Promise<boolean> {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.log("Email sending skipped - no API key configured");
+      return false;
+    }
+
+    const typeLabel = typeLabels[data.applicationType] || data.applicationType;
+    const registrationUrl = `${data.baseUrl}/register?token=${data.invitationToken}`;
+
+    const emailHtml = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background: linear-gradient(135deg, #D4AF37 0%, #B8860B 100%); padding: 30px; text-align: center;">
+          <h1 style="color: white; margin: 0;">You're Approved!</h1>
+          <p style="color: rgba(255,255,255,0.9); margin: 10px 0 0 0;">Goal Achievers Summit 2026</p>
+        </div>
+        
+        <div style="padding: 30px; background: #f9f9f9;">
+          <p style="font-size: 16px; color: #333;">Dear ${data.firstName},</p>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            Congratulations! Your application to become a <strong>${typeLabel}</strong> at the Goal Achievers Summit 2026 has been approved!
+          </p>
+          
+          <div style="background: #d4edda; padding: 20px; border-radius: 8px; margin: 25px 0; border-left: 4px solid #28a745;">
+            <h3 style="color: #155724; margin: 0 0 10px 0;">Complete Your Registration</h3>
+            <p style="color: #155724; margin: 0 0 15px 0; line-height: 1.6;">
+              Click the button below to create your account and access your ${typeLabel} portal.
+            </p>
+            <a href="${registrationUrl}" style="display: inline-block; background: #D4AF37; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold;">
+              Create Your Account
+            </a>
+          </div>
+          
+          <p style="font-size: 14px; color: #666; margin-top: 20px;">
+            This invitation link will expire in 7 days. If you have any questions, please contact us at 
+            <a href="mailto:info@goalachieverssummit.com" style="color: #D4AF37;">info@goalachieverssummit.com</a>.
+          </p>
+          
+          <p style="font-size: 16px; color: #333; margin-top: 30px;">
+            We're excited to have you join us!
+          </p>
+          
+          <p style="font-size: 16px; color: #333;">
+            Warm regards,<br>
+            <strong>The Goal Achievers Summit Team</strong>
+          </p>
+        </div>
+        
+        <div style="background: #333; color: #999; padding: 20px; text-align: center; font-size: 12px;">
+          <p style="margin: 0;">Goal Achievers Summit 2026</p>
+          <p style="margin: 10px 0 0 0;">
+            <a href="https://goalachieverssummit.com" style="color: #D4AF37;">goalachieverssummit.com</a>
+          </p>
+        </div>
+      </div>
+    `;
+
+    const result = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: data.email,
+      subject: `You're Approved! Complete Your Registration - Goal Achievers Summit 2026`,
+      html: emailHtml,
+    });
+
+    if (result.error) {
+      console.error(`[EMAIL ALERT] Failed to send invitation email to ${data.email}:`, result.error);
+      return false;
+    }
+
+    console.log(`Invitation email sent to ${data.email} (id: ${result.data?.id})`);
+    return true;
+  } catch (error) {
+    console.error("[EMAIL ALERT] Error sending invitation email:", error);
+    return false;
+  }
+}
+
 export async function sendApplicationConfirmation(data: ApplicationData): Promise<boolean> {
   try {
     const resend = getResendClient();

@@ -8,7 +8,8 @@ import {
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
-import { sendApplicationNotification, sendApplicationConfirmation } from "./email";
+import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail } from "./email";
+import crypto from "crypto";
 
 declare module "express-session" {
   interface SessionData {
@@ -152,9 +153,69 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
 
+  // Validate invitation token before registration
+  app.get("/api/auth/validate-invitation", async (req: Request, res: Response) => {
+    try {
+      const { token } = req.query;
+      
+      if (!token || typeof token !== 'string') {
+        return res.status(400).json({ error: "Invalid invitation token" });
+      }
+
+      const invitation = await storage.getInvitationToken(token);
+      
+      if (!invitation) {
+        return res.status(404).json({ error: "Invitation not found" });
+      }
+
+      if (invitation.isUsed) {
+        return res.status(400).json({ error: "This invitation has already been used" });
+      }
+
+      if (new Date() > invitation.expiresAt) {
+        return res.status(400).json({ error: "This invitation has expired" });
+      }
+
+      res.json({
+        valid: true,
+        email: invitation.email,
+        role: invitation.role,
+      });
+    } catch (error) {
+      console.error("Invitation validation error:", error);
+      res.status(500).json({ error: "Failed to validate invitation" });
+    }
+  });
+
+  // Registration requires a valid invitation token
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
-      const { email, password, firstName, lastName } = req.body;
+      const { email, password, firstName, lastName, invitationToken } = req.body;
+      
+      // Require invitation token for registration
+      if (!invitationToken) {
+        return res.status(400).json({ error: "Registration requires an invitation" });
+      }
+
+      // Validate the invitation token
+      const invitation = await storage.getInvitationToken(invitationToken);
+      
+      if (!invitation) {
+        return res.status(400).json({ error: "Invalid invitation token" });
+      }
+
+      if (invitation.isUsed) {
+        return res.status(400).json({ error: "This invitation has already been used" });
+      }
+
+      if (new Date() > invitation.expiresAt) {
+        return res.status(400).json({ error: "This invitation has expired" });
+      }
+
+      // Email must match the invitation
+      if (invitation.email.toLowerCase() !== email.toLowerCase()) {
+        return res.status(400).json({ error: "Email does not match the invitation" });
+      }
       
       const existingUser = await storage.getUserByEmail(email);
       if (existingUser) {
@@ -167,8 +228,17 @@ export async function registerRoutes(
         password: hashedPassword,
         firstName,
         lastName,
-        role: "attendee",
+        role: invitation.role, // Use role from invitation
       });
+
+      // Mark the invitation as used
+      await storage.markInvitationTokenUsed(invitation.id);
+
+      // If this is a speaker registration, link their application
+      if (invitation.applicationId && invitation.role === 'speaker') {
+        // Update application status if needed
+        await storage.updateApplicationStatus(invitation.applicationId, 'approved', 'system', 'User registered via invitation');
+      }
 
       // Regenerate session on registration to prevent session fixation
       req.session.regenerate((err) => {
@@ -552,44 +622,85 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Application not found" });
       }
 
-      if (status === "approved" && application.applicationType === "speaker") {
-        let user = await storage.getUserByEmail(application.email);
-        if (!user) {
-          const hashedPassword = await bcrypt.hash("temporary123", 10);
-          user = await storage.createUser({
+      // When approving an application, create an invitation token and send email
+      if (status === "approved") {
+        // Check if user already exists
+        const existingUser = await storage.getUserByEmail(application.email);
+        
+        if (!existingUser) {
+          // Map application type to user role
+          const roleMap: Record<string, 'speaker' | 'exhibitor' | 'vendor' | 'partner' | 'attendee' | 'admin'> = {
+            speaker: 'speaker',
+            exhibitor: 'exhibitor',
+            vendor: 'vendor',
+            partner: 'partner',
+          };
+          const role = roleMap[application.applicationType] || 'attendee';
+
+          // Create invitation token
+          const token = crypto.randomBytes(32).toString('hex');
+          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+
+          await storage.createInvitationToken({
             email: application.email,
-            password: hashedPassword,
+            token,
+            role,
+            applicationId: application.id,
+            expiresAt,
+          });
+
+          // Send invitation email asynchronously
+          const baseUrl = `${req.protocol}://${req.get('host')}`;
+          sendInvitationEmail({
+            email: application.email,
             firstName: application.firstName,
             lastName: application.lastName,
-            phone: application.phone || undefined,
-            company: application.company || undefined,
-            title: application.title || undefined,
-            bio: application.bio || undefined,
-            role: "speaker",
+            applicationType: application.applicationType,
+            invitationToken: token,
+            baseUrl,
+          }).catch(err => {
+            console.error('[EMAIL ALERT] Failed to send invitation email:', err);
           });
+
+          console.log(`Invitation created for ${application.email} with role ${role}`);
         } else {
-          await storage.updateUser(user.id, { role: "speaker" });
-        }
+          // User already exists - update their role if needed
+          const roleMap: Record<string, 'speaker' | 'exhibitor' | 'vendor' | 'partner' | 'attendee' | 'admin'> = {
+            speaker: 'speaker',
+            exhibitor: 'exhibitor',
+            vendor: 'vendor',
+            partner: 'partner',
+          };
+          const role = roleMap[application.applicationType];
+          if (role && existingUser.role !== role) {
+            await storage.updateUser(existingUser.id, { role });
+          }
 
-        const speakerCode = `SPEAK-${user.firstName.toUpperCase().slice(0, 4)}${Date.now().toString(36).toUpperCase().slice(-4)}`;
-        const speaker = await storage.createSpeaker({
-          userId: user.id,
-          speakerCode,
-          speakingTopics: application.message || undefined,
-          socialLinks: application.socialLinks || undefined,
-        });
+          // For speakers, also create the speaker profile
+          if (application.applicationType === "speaker") {
+            const existingSpeaker = await storage.getSpeakerByUserId(existingUser.id);
+            if (!existingSpeaker) {
+              const speakerCode = `SPEAK-${existingUser.firstName.toUpperCase().slice(0, 4)}${Date.now().toString(36).toUpperCase().slice(-4)}`;
+              const speaker = await storage.createSpeaker({
+                userId: existingUser.id,
+                speakerCode,
+                speakingTopics: application.message || undefined,
+                socialLinks: application.socialLinks || undefined,
+              });
 
-        // Create speaker allocations for all published events
-        // 15 tickets for regional events, 25 for main event (Orlando)
-        const allEvents = await storage.getPublishedEvents();
-        for (const event of allEvents) {
-          const allocationAmount = event.eventType === 'main' ? 25 : 15;
-          await storage.createSpeakerAllocation({
-            speakerId: speaker.id,
-            eventId: event.id,
-            totalAllocation: allocationAmount,
-            usedAllocation: 0,
-          });
+              // Create speaker allocations for all published events
+              const allEvents = await storage.getPublishedEvents();
+              for (const event of allEvents) {
+                const allocationAmount = event.eventType === 'main' ? 25 : 15;
+                await storage.createSpeakerAllocation({
+                  speakerId: speaker.id,
+                  eventId: event.id,
+                  totalAllocation: allocationAmount,
+                  usedAllocation: 0,
+                });
+              }
+            }
+          }
         }
       }
 

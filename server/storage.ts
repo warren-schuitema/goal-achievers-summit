@@ -1,12 +1,13 @@
 import {
   users, events, speakers, eventSpeakers, speakerAllocations, purchases,
-  purchaseAttributions, applications, assets, updates, auditLogs,
+  purchaseAttributions, applications, assets, updates, auditLogs, invitationTokens,
   type User, type InsertUser, type Event, type InsertEvent,
   type Speaker, type InsertSpeaker, type Application, type InsertApplication,
   type Purchase, type InsertPurchase, type Asset, type InsertAsset,
   type Update, type InsertUpdate, type SpeakerAllocation, type InsertSpeakerAllocation,
   type PurchaseAttribution, type InsertPurchaseAttribution,
-  type EventSpeaker, type InsertEventSpeaker, type AuditLog, type InsertAuditLog
+  type EventSpeaker, type InsertEventSpeaker, type AuditLog, type InsertAuditLog,
+  type InvitationToken, type InsertInvitationToken
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -57,6 +58,11 @@ export interface IStorage {
   createUpdate(update: InsertUpdate): Promise<Update>;
   
   createAuditLog(log: InsertAuditLog): Promise<AuditLog>;
+  
+  createInvitationToken(token: InsertInvitationToken): Promise<InvitationToken>;
+  getInvitationToken(token: string): Promise<InvitationToken | undefined>;
+  getInvitationTokenByEmail(email: string): Promise<InvitationToken | undefined>;
+  markInvitationTokenUsed(id: string): Promise<InvitationToken | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -247,6 +253,35 @@ export class DatabaseStorage implements IStorage {
   async createAuditLog(insertLog: InsertAuditLog): Promise<AuditLog> {
     const [log] = await db.insert(auditLogs).values(insertLog).returning();
     return log;
+  }
+
+  async createInvitationToken(insertToken: InsertInvitationToken): Promise<InvitationToken> {
+    const [token] = await db.insert(invitationTokens).values(insertToken).returning();
+    return token;
+  }
+
+  async getInvitationToken(token: string): Promise<InvitationToken | undefined> {
+    const [invitation] = await db.select().from(invitationTokens)
+      .where(eq(invitationTokens.token, token));
+    return invitation || undefined;
+  }
+
+  async getInvitationTokenByEmail(email: string): Promise<InvitationToken | undefined> {
+    const [invitation] = await db.select().from(invitationTokens)
+      .where(and(
+        eq(invitationTokens.email, email),
+        eq(invitationTokens.isUsed, false)
+      ))
+      .orderBy(desc(invitationTokens.createdAt));
+    return invitation || undefined;
+  }
+
+  async markInvitationTokenUsed(id: string): Promise<InvitationToken | undefined> {
+    const [token] = await db.update(invitationTokens)
+      .set({ isUsed: true })
+      .where(eq(invitationTokens.id, id))
+      .returning();
+    return token || undefined;
   }
 }
 

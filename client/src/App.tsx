@@ -29,6 +29,7 @@ import ExhibitPage from "@/pages/exhibit";
 import VendorPage from "@/pages/vendor";
 import SponsorPage from "@/pages/sponsor";
 import LoginPage from "@/pages/login";
+import RegisterPage from "@/pages/register";
 import SpeakerHubDashboard from "@/pages/speaker-hub/index";
 import AdminDashboard from "@/pages/admin/index";
 
@@ -48,6 +49,7 @@ function Router() {
       <Route path="/vendor" component={VendorPage} />
       <Route path="/sponsor" component={SponsorPage} />
       <Route path="/login" component={LoginPage} />
+      <Route path="/register" component={RegisterPage} />
       <Route path="/speaker-hub" component={SpeakerHubDashboard} />
       <Route path="/speaker-hub/:page" component={SpeakerHubDashboard} />
       <Route path="/admin" component={AdminDashboard} />

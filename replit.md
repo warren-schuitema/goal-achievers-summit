@@ -65,6 +65,7 @@ shared/           # Shared code between client/server
 3. **Component Library**: shadcn/ui for consistent, accessible UI components with custom theming
 4. **Session Auth**: Simpler than JWT for this use case, stored in PostgreSQL for persistence
 5. **Guest Checkout**: Following industry standard (Eventbrite, Ticketmaster), users can purchase tickets without creating accounts
+6. **Invitation-Only Registration**: Portal access requires approval - users apply, admins approve via HubSpot, then invitation email is sent with registration link
 
 ### Security Measures
 
@@ -90,10 +91,26 @@ shared/           # Shared code between client/server
 - Credentials fetched via Replit Connectors API
 
 ### Email
-- **Resend**: Transactional email service for application notifications
+- **Resend**: Transactional email service for application notifications and invitations
 - Sends notification emails to owners (phil@, info@, warren@goalachieverssummit.com) when applications are submitted
 - Sends confirmation emails to applicants thanking them for applying
+- Sends invitation emails when applications are approved with secure registration links
 - Uses `RESEND_API_KEY` environment variable (stored as secret)
+
+### CRM Integration
+- **HubSpot**: Main CRM for managing contacts, applications, and purchases
+- Uses Replit's HubSpot connector for OAuth-based access
+- Applications sync to HubSpot as contacts with custom properties (gas_application_id, gas_application_type, gas_application_status)
+- Ticket purchases sync as deals with speaker attribution tracking
+- Custom properties track speaker codes and ticket sales for payout calculations
+
+### Authentication Flow
+1. **Application Submission**: User submits speaker/exhibitor/vendor/partner application
+2. **Application Review**: Admin reviews and approves via admin dashboard
+3. **Invitation Generation**: On approval, system creates invitation token (7-day expiry)
+4. **Email Notification**: Invitation email sent with secure registration link
+5. **Account Creation**: User creates account using invitation token at /register?token=xxx
+6. **Portal Access**: User can now login and access role-based portal
 
 ### Frontend Libraries
 - **Radix UI**: Accessible component primitives
