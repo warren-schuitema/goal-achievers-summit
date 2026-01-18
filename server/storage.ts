@@ -17,6 +17,8 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined>;
+  updateUserPassword(id: string, password: string): Promise<User | undefined>;
+  deleteUser(id: string): Promise<void>;
   
   getEvents(): Promise<Event[]>;
   getPublishedEvents(): Promise<Event[]>;
@@ -30,6 +32,8 @@ export interface IStorage {
   getSpeakerByCode(code: string): Promise<Speaker | undefined>;
   getSpeakerByUserId(userId: string): Promise<Speaker | undefined>;
   createSpeaker(speaker: InsertSpeaker): Promise<Speaker>;
+  updateSpeaker(id: string, data: Partial<InsertSpeaker>): Promise<Speaker | undefined>;
+  getSpeakerSchedule(speakerId: string): Promise<any[]>;
   
   getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined>;
   getSpeakerAllocations(speakerId: string): Promise<SpeakerAllocation[]>;
@@ -42,6 +46,7 @@ export interface IStorage {
   updateApplicationStatus(id: string, status: string, reviewedBy: string, notes?: string): Promise<Application | undefined>;
   
   getPurchases(): Promise<Purchase[]>;
+  getPurchaseById(id: string): Promise<Purchase | undefined>;
   getPurchasesByEvent(eventId: string): Promise<Purchase[]>;
   getPurchasesBySpeakerCode(code: string): Promise<Purchase[]>;
   createPurchase(purchase: InsertPurchase): Promise<Purchase>;
@@ -84,6 +89,29 @@ export class DatabaseStorage implements IStorage {
   async updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined> {
     const [user] = await db.update(users).set(data).where(eq(users.id, id)).returning();
     return user || undefined;
+  }
+
+  async updateUserPassword(id: string, password: string): Promise<User | undefined> {
+    const [user] = await db.update(users).set({ password }).where(eq(users.id, id)).returning();
+    return user || undefined;
+  }
+
+  async deleteUser(id: string): Promise<void> {
+    // Delete speaker profile if exists
+    const speaker = await this.getSpeakerByUserId(id);
+    if (speaker) {
+      await db.delete(speakerAllocations).where(eq(speakerAllocations.speakerId, speaker.id));
+      await db.delete(purchaseAttributions).where(eq(purchaseAttributions.speakerId, speaker.id));
+      await db.delete(eventSpeakers).where(eq(eventSpeakers.speakerId, speaker.id));
+      await db.delete(speakers).where(eq(speakers.id, speaker.id));
+    }
+    // Delete invitation tokens for this email
+    const user = await this.getUser(id);
+    if (user) {
+      await db.delete(invitationTokens).where(eq(invitationTokens.email, user.email));
+    }
+    // Delete user
+    await db.delete(users).where(eq(users.id, id));
   }
 
   async getEvents(): Promise<Event[]> {
@@ -136,6 +164,33 @@ export class DatabaseStorage implements IStorage {
   async createSpeaker(insertSpeaker: InsertSpeaker): Promise<Speaker> {
     const [speaker] = await db.insert(speakers).values(insertSpeaker).returning();
     return speaker;
+  }
+
+  async updateSpeaker(id: string, data: Partial<InsertSpeaker>): Promise<Speaker | undefined> {
+    const [speaker] = await db.update(speakers).set(data).where(eq(speakers.id, id)).returning();
+    return speaker || undefined;
+  }
+
+  async getSpeakerSchedule(speakerId: string): Promise<any[]> {
+    // Get all event assignments for this speaker
+    const assignments = await db.select({
+      eventId: eventSpeakers.eventId,
+      sessionTitle: eventSpeakers.sessionTitle,
+      sessionTime: eventSpeakers.sessionTime,
+      sessionOrder: eventSpeakers.sessionOrder,
+      eventName: events.name,
+      city: events.city,
+      state: events.state,
+      venue: events.venue,
+      startDate: events.startDate,
+      endDate: events.endDate,
+    })
+    .from(eventSpeakers)
+    .innerJoin(events, eq(eventSpeakers.eventId, events.id))
+    .where(eq(eventSpeakers.speakerId, speakerId))
+    .orderBy(events.startDate);
+    
+    return assignments;
   }
 
   async getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined> {
@@ -194,6 +249,11 @@ export class DatabaseStorage implements IStorage {
 
   async getPurchases(): Promise<Purchase[]> {
     return db.select().from(purchases).orderBy(desc(purchases.createdAt));
+  }
+
+  async getPurchaseById(id: string): Promise<Purchase | undefined> {
+    const [purchase] = await db.select().from(purchases).where(eq(purchases.id, id));
+    return purchase || undefined;
   }
 
   async getPurchasesByEvent(eventId: string): Promise<Purchase[]> {

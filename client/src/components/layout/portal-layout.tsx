@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/sidebar";
 import * as LucideIcons from "lucide-react";
 import logoLight from "@assets/Goal_Achievers_Summit_2025_-_Light_1768681808284.png";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 
 interface NavItem {
   href: string;
@@ -38,7 +40,22 @@ interface PortalLayoutProps {
 }
 
 export function PortalLayout({ children, title, navItems, user }: PortalLayoutProps) {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/logout");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      setLocation("/login");
+    },
+  });
+
+  const handleLogout = () => {
+    logoutMutation.mutate();
+  };
 
   const getIcon = (iconName: string) => {
     const Icon = (LucideIcons as any)[iconName] || LucideIcons.Circle;
@@ -104,6 +121,8 @@ export function PortalLayout({ children, title, navItems, user }: PortalLayoutPr
                   variant="ghost"
                   size="icon"
                   className="flex-shrink-0"
+                  onClick={handleLogout}
+                  disabled={logoutMutation.isPending}
                   data-testid="button-logout"
                 >
                   <LogOut className="h-4 w-4" />

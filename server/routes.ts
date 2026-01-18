@@ -530,10 +530,146 @@ export async function registerRoutes(
       }
 
       const attributions = await storage.getAttributionsBySpeaker(speaker.id);
-      res.json(attributions);
+      
+      // Enrich attributions with purchase details
+      const enrichedAttributions = await Promise.all(
+        attributions.map(async (attr) => {
+          const purchase = await storage.getPurchaseById(attr.purchaseId);
+          return {
+            ...attr,
+            purchase: purchase ? {
+              buyerName: purchase.buyerName,
+              buyerEmail: purchase.buyerEmail,
+              status: purchase.status,
+              createdAt: purchase.createdAt,
+              totalAmount: purchase.totalAmount,
+            } : null,
+          };
+        })
+      );
+      
+      res.json(enrichedAttributions);
     } catch (error) {
       console.error("Error fetching attributions:", error);
       res.status(500).json({ error: "Failed to fetch attributions" });
+    }
+  });
+
+  // Update speaker profile
+  app.patch("/api/speaker/profile", requireRole("speaker"), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId!;
+      const { 
+        firstName, lastName, title, company, phone, bio,
+        website, linkedIn, twitter, facebook, instagram,
+        presentationTitle, speakingTopics
+      } = req.body;
+
+      // Update user fields
+      await storage.updateUser(userId, {
+        firstName,
+        lastName,
+        title,
+        company,
+        phone,
+        bio,
+      });
+
+      // Build social links JSON
+      const socialLinks = JSON.stringify({
+        website: website || '',
+        linkedIn: linkedIn || '',
+        twitter: twitter || '',
+        facebook: facebook || '',
+        instagram: instagram || '',
+      });
+
+      // Update speaker profile
+      const speaker = await storage.getSpeakerByUserId(userId);
+      if (speaker) {
+        await storage.updateSpeaker(speaker.id, {
+          presentationTitle,
+          speakingTopics,
+          socialLinks,
+        });
+      }
+
+      res.json({ success: true, message: "Profile updated successfully" });
+    } catch (error) {
+      console.error("Error updating speaker profile:", error);
+      res.status(500).json({ error: "Failed to update profile" });
+    }
+  });
+
+  // Get speaker schedule - events they are assigned to
+  app.get("/api/speaker/schedule", requireRole("speaker"), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const speaker = await storage.getSpeakerByUserId(req.session?.userId!);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker profile not found" });
+      }
+
+      const schedule = await storage.getSpeakerSchedule(speaker.id);
+      res.json(schedule);
+    } catch (error) {
+      console.error("Error fetching speaker schedule:", error);
+      res.status(500).json({ error: "Failed to fetch schedule" });
+    }
+  });
+
+  // Change password
+  app.post("/api/auth/change-password", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+      const userId = req.session?.userId!;
+
+      if (!currentPassword || !newPassword) {
+        return res.status(400).json({ error: "Current and new passwords are required" });
+      }
+
+      if (newPassword.length < 8) {
+        return res.status(400).json({ error: "New password must be at least 8 characters" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      const validPassword = await bcrypt.compare(currentPassword, user.password);
+      if (!validPassword) {
+        return res.status(401).json({ error: "Current password is incorrect" });
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      await storage.updateUserPassword(userId, hashedPassword);
+
+      res.json({ success: true, message: "Password changed successfully" });
+    } catch (error) {
+      console.error("Error changing password:", error);
+      res.status(500).json({ error: "Failed to change password" });
+    }
+  });
+
+  // Delete account
+  app.delete("/api/auth/delete-account", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId!;
+
+      // Delete user and related data
+      await storage.deleteUser(userId);
+
+      // Destroy session
+      req.session.destroy((err) => {
+        if (err) {
+          console.error("Session destruction error:", err);
+        }
+      });
+
+      res.json({ success: true, message: "Account deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting account:", error);
+      res.status(500).json({ error: "Failed to delete account" });
     }
   });
 
