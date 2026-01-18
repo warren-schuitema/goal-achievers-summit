@@ -56,6 +56,7 @@ export interface IStorage {
   createApplicationEventAssignment(assignment: InsertApplicationEventAssignment): Promise<ApplicationEventAssignment>;
   updateApplicationEventDecision(id: string, status: string, reviewerId: string, notes?: string): Promise<ApplicationEventAssignment | undefined>;
   getApprovedEventsForApplication(applicationId: string): Promise<ApplicationEventAssignment[]>;
+  getApprovedParticipantsForEvent(eventId: string): Promise<{ application: Application; assignment: ApplicationEventAssignment }[]>;
   
   getPurchases(): Promise<Purchase[]>;
   getPurchaseById(id: string): Promise<Purchase | undefined>;
@@ -70,6 +71,8 @@ export interface IStorage {
   
   getAssets(): Promise<Asset[]>;
   getAssetsByCategory(category: string): Promise<Asset[]>;
+  getAssetsBySpeaker(speakerId: string): Promise<Asset[]>;
+  getAsset(id: string): Promise<Asset | undefined>;
   createAsset(asset: InsertAsset): Promise<Asset>;
   deleteAsset(id: string): Promise<void>;
   
@@ -334,6 +337,25 @@ export class DatabaseStorage implements IStorage {
       ));
   }
 
+  async getApprovedParticipantsForEvent(eventId: string): Promise<{ application: Application; assignment: ApplicationEventAssignment }[]> {
+    const assignments = await db.select().from(applicationEventAssignments)
+      .where(and(
+        eq(applicationEventAssignments.eventId, eventId),
+        eq(applicationEventAssignments.status, 'approved')
+      ));
+    
+    const results: { application: Application; assignment: ApplicationEventAssignment }[] = [];
+    
+    for (const assignment of assignments) {
+      const application = await this.getApplication(assignment.applicationId);
+      if (application) {
+        results.push({ application, assignment });
+      }
+    }
+    
+    return results;
+  }
+
   async getPurchases(): Promise<Purchase[]> {
     return db.select().from(purchases).orderBy(desc(purchases.createdAt));
   }
@@ -385,6 +407,15 @@ export class DatabaseStorage implements IStorage {
 
   async getAssetsByCategory(category: string): Promise<Asset[]> {
     return db.select().from(assets).where(eq(assets.category, category)).orderBy(desc(assets.createdAt));
+  }
+
+  async getAssetsBySpeaker(speakerId: string): Promise<Asset[]> {
+    return db.select().from(assets).where(eq(assets.speakerId, speakerId)).orderBy(desc(assets.createdAt));
+  }
+
+  async getAsset(id: string): Promise<Asset | undefined> {
+    const [asset] = await db.select().from(assets).where(eq(assets.id, id));
+    return asset || undefined;
   }
 
   async createAsset(insertAsset: InsertAsset): Promise<Asset> {

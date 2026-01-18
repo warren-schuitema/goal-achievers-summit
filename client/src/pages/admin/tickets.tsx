@@ -60,8 +60,9 @@ interface EventData {
 }
 
 const tierColors: Record<string, string> = {
+  founders: "bg-gold/10 text-gold border-gold/20",
   early_bird: "bg-green-500/10 text-green-600 border-green-500/20",
-  regular: "bg-blue-500/10 text-blue-600 border-blue-500/20",
+  standard: "bg-blue-500/10 text-blue-600 border-blue-500/20",
   special: "bg-purple-500/10 text-purple-600 border-purple-500/20",
 };
 
@@ -189,8 +190,9 @@ export default function AdminTicketsPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Tiers</SelectItem>
+            <SelectItem value="founders">Founder's Rate</SelectItem>
             <SelectItem value="early_bird">Early Bird</SelectItem>
-            <SelectItem value="regular">Regular</SelectItem>
+            <SelectItem value="standard">Standard</SelectItem>
             <SelectItem value="special">Special</SelectItem>
           </SelectContent>
         </Select>

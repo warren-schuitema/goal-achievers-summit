@@ -421,6 +421,82 @@ export async function registerRoutes(
     }
   });
 
+  // Get approved participants (speakers, exhibitors, vendors, partners) for an event
+  app.get("/api/events/:id/participants", async (req: Request, res: Response) => {
+    try {
+      const event = await storage.getEvent(req.params.id);
+      if (!event || !event.isPublished) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+
+      // Get approved applications for this event
+      const approvedParticipants = await storage.getApprovedParticipantsForEvent(req.params.id);
+      
+      // Get event speakers with their user info
+      const eventSpeakersData = await storage.getEventSpeakers();
+      const eventSpeakerIds = eventSpeakersData
+        .filter(es => es.eventId === req.params.id)
+        .map(es => es.speakerId);
+      
+      const allSpeakers = await storage.getSpeakers();
+      const allUsers = await storage.getUsers();
+      
+      // Build speaker profiles for display
+      const speakers = eventSpeakerIds.map(speakerId => {
+        const speaker = allSpeakers.find(s => s.id === speakerId);
+        if (!speaker || !speaker.isActive) return null;
+        const user = allUsers.find(u => u.id === speaker.userId);
+        return {
+          id: speaker.id,
+          name: user ? `${user.firstName} ${user.lastName}` : 'Unknown',
+          company: user?.company || '',
+          title: user?.title || '',
+          bio: user?.bio || '',
+          headshotUrl: user?.headshotUrl || '',
+          presentationTitle: speaker.presentationTitle || '',
+        };
+      }).filter(Boolean);
+
+      // Group other participants by type
+      const exhibitors = approvedParticipants
+        .filter(p => p.application.applicationType === 'exhibitor')
+        .map(p => ({
+          id: p.application.id,
+          name: `${p.application.firstName} ${p.application.lastName}`,
+          company: p.application.company || '',
+          website: p.application.website || '',
+        }));
+      
+      const vendors = approvedParticipants
+        .filter(p => p.application.applicationType === 'vendor')
+        .map(p => ({
+          id: p.application.id,
+          name: `${p.application.firstName} ${p.application.lastName}`,
+          company: p.application.company || '',
+          website: p.application.website || '',
+        }));
+      
+      const partners = approvedParticipants
+        .filter(p => p.application.applicationType === 'partner')
+        .map(p => ({
+          id: p.application.id,
+          name: `${p.application.firstName} ${p.application.lastName}`,
+          company: p.application.company || '',
+          website: p.application.website || '',
+        }));
+
+      res.json({
+        speakers,
+        exhibitors,
+        vendors,
+        partners,
+      });
+    } catch (error) {
+      console.error("Error fetching event participants:", error);
+      res.status(500).json({ error: "Failed to fetch event participants" });
+    }
+  });
+
   app.get("/api/admin/events", requireRole("admin"), async (req: Request, res: Response) => {
     try {
       const events = await storage.getEvents();
@@ -549,6 +625,129 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating speaker:", error);
       res.status(500).json({ error: "Failed to update speaker" });
+    }
+  });
+
+  // Get single speaker with full details and assets for admin detail page
+  app.get("/api/admin/speakers/:id", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const speaker = await storage.getSpeaker(req.params.id);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker not found" });
+      }
+
+      const [user, assets, allocations, attributions, eventSpeakersData] = await Promise.all([
+        storage.getUser(speaker.userId),
+        storage.getAssetsBySpeaker(speaker.id),
+        storage.getSpeakerAllocations(speaker.id),
+        storage.getAttributionsBySpeaker(speaker.id),
+        storage.getEventSpeakers(),
+      ]);
+
+      const events = await storage.getEvents();
+      const speakerEvents = eventSpeakersData.filter(es => es.speakerId === speaker.id);
+      const eventDetails = speakerEvents.map(es => {
+        const event = events.find(e => e.id === es.eventId);
+        return event ? { id: event.id, name: event.name, city: event.city, state: event.state, startDate: event.startDate } : null;
+      }).filter(Boolean);
+
+      res.json({
+        ...speaker,
+        user: user ? {
+          id: user.id,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          email: user.email,
+          company: user.company,
+          title: user.title,
+          bio: user.bio,
+          headshotUrl: user.headshotUrl,
+        } : null,
+        assets,
+        allocations,
+        totalAttributions: attributions.length,
+        events: eventDetails,
+      });
+    } catch (error) {
+      console.error("Error fetching speaker details:", error);
+      res.status(500).json({ error: "Failed to fetch speaker details" });
+    }
+  });
+
+  // Get assets for a specific speaker
+  app.get("/api/admin/speakers/:id/assets", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const speaker = await storage.getSpeaker(req.params.id);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker not found" });
+      }
+      const assets = await storage.getAssetsBySpeaker(speaker.id);
+      res.json(assets);
+    } catch (error) {
+      console.error("Error fetching speaker assets:", error);
+      res.status(500).json({ error: "Failed to fetch speaker assets" });
+    }
+  });
+
+  // Request presigned URL for speaker asset upload
+  app.post("/api/admin/speakers/:id/assets/upload-url", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const speaker = await storage.getSpeaker(req.params.id);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker not found" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      const { name, size, contentType, category, description } = req.body;
+
+      if (!name) {
+        return res.status(400).json({ error: "Missing required field: name" });
+      }
+
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+
+      res.json({
+        uploadURL,
+        objectPath,
+        speakerId: speaker.id,
+        metadata: { name, size, contentType, category, description },
+      });
+    } catch (error) {
+      console.error("Error generating speaker asset upload URL:", error);
+      res.status(500).json({ error: "Failed to generate upload URL" });
+    }
+  });
+
+  // Create speaker asset after successful upload
+  app.post("/api/admin/speakers/:id/assets", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const speaker = await storage.getSpeaker(req.params.id);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker not found" });
+      }
+
+      const { name, description, fileUrl, fileType, category } = req.body;
+
+      if (!name || !fileUrl) {
+        return res.status(400).json({ error: "Missing required fields: name and fileUrl" });
+      }
+
+      const asset = await storage.createAsset({
+        name,
+        description: description || null,
+        fileUrl,
+        fileType: fileType || null,
+        category: category || 'speaker_promo',
+        accessRoles: null,
+        eventId: null,
+        speakerId: speaker.id,
+      });
+
+      res.status(201).json(asset);
+    } catch (error) {
+      console.error("Error creating speaker asset:", error);
+      res.status(500).json({ error: "Failed to create speaker asset" });
     }
   });
 
@@ -1516,12 +1715,14 @@ export async function registerRoutes(
             ? parseFloat(event.earlyBirdPrice) 
             : ticketTier === "special" && event.specialPrice 
               ? parseFloat(event.specialPrice)
-              : parseFloat(event.regularPrice);
+              : parseFloat(event.standardPrice);
         }
       } else {
-        unitPrice = ticketTier === "early_bird" 
-          ? parseFloat(event.earlyBirdPrice) 
-          : parseFloat(event.regularPrice);
+        unitPrice = ticketTier === "founders" 
+          ? parseFloat(event.founderPrice)
+          : ticketTier === "early_bird" 
+            ? parseFloat(event.earlyBirdPrice) 
+            : parseFloat(event.standardPrice);
       }
 
       const totalAmount = (unitPrice * quantity).toFixed(2);
@@ -1648,7 +1849,7 @@ export async function registerRoutes(
         
         if (!existingEvent) {
           const startDate = new Date(eventData.date);
-          const endDate = eventData.endDate ? new Date(eventData.endDate) : startDate;
+          const endDate = (eventData as any).endDate ? new Date((eventData as any).endDate) : startDate;
           
           const event = await storage.createEvent({
             name: `Goal Achievers Summit ${eventData.city} 2026`,
@@ -1659,8 +1860,9 @@ export async function registerRoutes(
             eventType: eventData.type as any,
             startDate,
             endDate,
-            earlyBirdPrice: eventData.type === "main" ? "497" : "297",
-            regularPrice: eventData.type === "main" ? "997" : "497",
+            founderPrice: eventData.type === "main" ? "497" : "297",
+            earlyBirdPrice: eventData.type === "main" ? "697" : "397",
+            standardPrice: eventData.type === "main" ? "997" : "497",
             specialPrice: eventData.type === "main" ? "297" : undefined,
             expectedAttendance: eventData.type === "main" ? 500 : 300,
             isPublished: true,
@@ -1812,7 +2014,7 @@ export async function registerRoutes(
       }
 
       // Validate ticket tier
-      if (!['early_bird', 'regular', 'special'].includes(ticketTier)) {
+      if (!['founders', 'early_bird', 'standard', 'special'].includes(ticketTier)) {
         return res.status(400).json({ error: "Invalid ticket tier" });
       }
 
@@ -1860,7 +2062,7 @@ export async function registerRoutes(
       }
 
       // Validate ticket tier
-      if (!['early_bird', 'regular', 'special'].includes(ticketTier)) {
+      if (!['founders', 'early_bird', 'standard', 'special'].includes(ticketTier)) {
         return res.status(400).json({ error: "Invalid ticket tier" });
       }
 
@@ -1901,11 +2103,13 @@ export async function registerRoutes(
       }
 
       if (!isIncludedTicket) {
-        unitPrice = ticketTier === "early_bird" 
-          ? parseFloat(event.earlyBirdPrice) 
-          : ticketTier === "special" && event.specialPrice 
-            ? parseFloat(event.specialPrice)
-            : parseFloat(event.regularPrice);
+        unitPrice = ticketTier === "founders" 
+          ? parseFloat(event.founderPrice)
+          : ticketTier === "early_bird" 
+            ? parseFloat(event.earlyBirdPrice) 
+            : ticketTier === "special" && event.specialPrice 
+              ? parseFloat(event.specialPrice)
+              : parseFloat(event.standardPrice);
       }
 
       if (isIncludedTicket) {
@@ -1953,7 +2157,7 @@ export async function registerRoutes(
             price_data: {
               currency: 'usd',
               product_data: {
-                name: `${event.name} - ${ticketTier === 'early_bird' ? 'Early Bird' : ticketTier === 'special' ? 'Special' : 'Regular'} Ticket`,
+                name: `${event.name} - ${ticketTier === 'founders' ? "Founder's Rate" : ticketTier === 'early_bird' ? 'Early Bird' : ticketTier === 'special' ? 'Special' : 'Standard'} Ticket`,
                 description: `${event.city}, ${event.state} - ${event.startDate ? new Date(event.startDate).toLocaleDateString() : ''}`,
               },
               unit_amount: Math.round(unitPrice! * 100),

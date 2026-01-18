@@ -13,7 +13,7 @@ interface EventCardProps {
   venue: string;
   description: string;
   earlyBirdPrice: number;
-  regularPrice: number;
+  standardPrice: number;
   type: "regional" | "main";
   slug: string;
   expectedAttendance: number;
@@ -28,7 +28,7 @@ export function EventCard({
   venue,
   description,
   earlyBirdPrice,
-  regularPrice,
+  standardPrice,
   type,
   slug,
   expectedAttendance,

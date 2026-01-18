@@ -1,20 +1,75 @@
 import { useRoute, Link } from "wouter";
-import { Calendar, MapPin, Users, Clock, Hotel, ArrowLeft, Check, ChevronDown } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Calendar, MapPin, Users, Clock, Hotel, ArrowLeft, Building2, Handshake, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { MainLayout } from "@/components/layout/main-layout";
 import { SectionHeader } from "@/components/ui/section-header";
 import { AgendaItem } from "@/components/ui/agenda-item";
 import { PricingTier } from "@/components/ui/pricing-tier";
 import { SpeakerCard } from "@/components/ui/speaker-card";
-import { events2026, agendaSessions } from "@/lib/constants";
+import { agendaSessions } from "@/lib/constants";
+import { calculateTicketTier, getTicketTierLabel } from "@shared/schema";
+import { format } from "date-fns";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+
+interface EventData {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  city: string;
+  state: string;
+  venue: string | null;
+  region: string;
+  eventType: "regional" | "main";
+  startDate: string;
+  endDate: string;
+  founderPrice: string;
+  earlyBirdPrice: string;
+  standardPrice: string;
+  specialPrice: string | null;
+  expectedAttendance: number;
+  isPublished: boolean;
+}
+
+interface ParticipantData {
+  speakers: {
+    id: string;
+    name: string;
+    company: string;
+    title: string;
+    bio: string;
+    headshotUrl: string;
+    presentationTitle: string;
+  }[];
+  exhibitors: {
+    id: string;
+    name: string;
+    company: string;
+    website: string;
+  }[];
+  vendors: {
+    id: string;
+    name: string;
+    company: string;
+    website: string;
+  }[];
+  partners: {
+    id: string;
+    name: string;
+    company: string;
+    website: string;
+  }[];
+}
 
 const faqs = [
   {
@@ -41,7 +96,30 @@ const faqs = [
 
 export default function EventDetailPage() {
   const [, params] = useRoute("/events/:slug");
-  const event = events2026.find((e) => e.slug === params?.slug);
+
+  const { data: event, isLoading: eventLoading } = useQuery<EventData>({
+    queryKey: ['/api/events', params?.slug],
+    enabled: !!params?.slug,
+  });
+
+  const { data: participants } = useQuery<ParticipantData>({
+    queryKey: ['/api/events', event?.id, 'participants'],
+    enabled: !!event?.id,
+  });
+
+  if (eventLoading) {
+    return (
+      <MainLayout>
+        <div className="py-20">
+          <div className="max-w-7xl mx-auto px-6 md:px-8 space-y-8">
+            <Skeleton className="h-12 w-96" />
+            <Skeleton className="h-64 w-full" />
+            <Skeleton className="h-48 w-full" />
+          </div>
+        </div>
+      </MainLayout>
+    );
+  }
 
   if (!event) {
     return (
@@ -59,15 +137,26 @@ export default function EventDetailPage() {
     );
   }
 
-  const isMain = event.type === "main";
+  const isMain = event.eventType === "main";
+  const eventDate = new Date(event.startDate);
+  const currentTier = calculateTicketTier(eventDate);
+  const currentTierLabel = getTicketTierLabel(currentTier);
+  const formattedDate = format(eventDate, "MMMM d, yyyy");
+
+  // Determine current price based on tier
+  const currentPrice = currentTier === "founders" 
+    ? event.founderPrice 
+    : currentTier === "early_bird" 
+      ? event.earlyBirdPrice 
+      : event.standardPrice;
 
   const pricingTiers = isMain
     ? [
         {
-          name: "Early Bird",
-          price: event.earlyBirdPrice,
-          originalPrice: event.regularPrice,
-          description: "Best value - limited availability",
+          name: "Founder's Rate",
+          price: parseFloat(event.founderPrice),
+          originalPrice: parseFloat(event.standardPrice),
+          description: "Best value - 60+ days before event",
           features: [
             "2-day full access",
             "All keynote sessions",
@@ -76,12 +165,13 @@ export default function EventDetailPage() {
             "Meals included",
             "Priority seating",
           ],
-          isPopular: true,
+          isPopular: currentTier === "founders",
         },
         {
-          name: "Regular",
-          price: event.regularPrice,
-          description: "Standard registration",
+          name: "Early Bird Rate",
+          price: parseFloat(event.earlyBirdPrice),
+          originalPrice: parseFloat(event.standardPrice),
+          description: "59-30 days before event",
           features: [
             "2-day full access",
             "All keynote sessions",
@@ -89,28 +179,28 @@ export default function EventDetailPage() {
             "Materials & resources",
             "Meals included",
           ],
+          isPopular: currentTier === "early_bird",
         },
         {
-          name: "Regional Attendee",
-          price: event.specialPrice || 297,
-          originalPrice: event.regularPrice,
-          description: "For regional event attendees",
+          name: "Standard Rate",
+          price: parseFloat(event.standardPrice),
+          description: "Within 29 days of event",
           features: [
             "2-day full access",
             "All keynote sessions",
             "Networking events",
             "Materials & resources",
             "Meals included",
-            "Requires valid code",
           ],
+          isPopular: currentTier === "standard",
         },
       ]
     : [
         {
-          name: "Early Bird",
-          price: event.earlyBirdPrice,
-          originalPrice: event.regularPrice,
-          description: "Best value - limited availability",
+          name: "Founder's Rate",
+          price: parseFloat(event.founderPrice),
+          originalPrice: parseFloat(event.standardPrice),
+          description: "Best value - 60+ days before event",
           features: [
             "Full-day access",
             "All keynote sessions",
@@ -118,12 +208,13 @@ export default function EventDetailPage() {
             "Materials & resources",
             "Lunch included",
           ],
-          isPopular: true,
+          isPopular: currentTier === "founders",
         },
         {
-          name: "Regular",
-          price: event.regularPrice,
-          description: "Standard registration",
+          name: "Early Bird Rate",
+          price: parseFloat(event.earlyBirdPrice),
+          originalPrice: parseFloat(event.standardPrice),
+          description: "59-30 days before event",
           features: [
             "Full-day access",
             "All keynote sessions",
@@ -131,15 +222,29 @@ export default function EventDetailPage() {
             "Materials & resources",
             "Lunch included",
           ],
+          isPopular: currentTier === "early_bird",
+        },
+        {
+          name: "Standard Rate",
+          price: parseFloat(event.standardPrice),
+          description: "Within 29 days of event",
+          features: [
+            "Full-day access",
+            "All keynote sessions",
+            "Networking opportunities",
+            "Materials & resources",
+            "Lunch included",
+          ],
+          isPopular: currentTier === "standard",
         },
       ];
 
-  const mockSpeakers = [
-    { id: "1", name: "Speaker Name", title: "Title", company: "Company" },
-    { id: "2", name: "Speaker Name", title: "Title", company: "Company" },
-    { id: "3", name: "Speaker Name", title: "Title", company: "Company" },
-    { id: "4", name: "Speaker Name", title: "Title", company: "Company" },
-  ];
+  const hasSpeakers = participants?.speakers && participants.speakers.length > 0;
+  const hasSponsors = participants && (
+    (participants.exhibitors?.length > 0) || 
+    (participants.vendors?.length > 0) || 
+    (participants.partners?.length > 0)
+  );
 
   return (
     <MainLayout>
@@ -152,20 +257,25 @@ export default function EventDetailPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div className="space-y-6">
-              <Badge variant={isMain ? "default" : "secondary"} className={isMain ? "bg-gold text-foreground" : ""}>
-                {isMain ? "Main Event" : "Regional Summit"} • {event.region}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={isMain ? "default" : "secondary"} className={isMain ? "bg-gold text-foreground" : ""}>
+                  {isMain ? "Main Event" : "Regional Summit"} • {event.region}
+                </Badge>
+                <Badge variant="outline" className="text-gold-dark dark:text-gold border-gold-dark dark:border-gold">
+                  {currentTierLabel} Available
+                </Badge>
+              </div>
               <h1 className="text-4xl md:text-6xl font-bold font-display">
                 Goal Achievers Summit<br />
                 <span className="text-gold-dark dark:text-gold">{event.city}</span>
               </h1>
               <p className="text-lg text-muted-foreground leading-relaxed">
-                {event.description}
+                {event.description || `Join us in ${event.city} for a transformational day of goal achievement, leadership, and personal growth.`}
               </p>
               <div className="flex flex-wrap gap-6 text-sm">
                 <div className="flex items-center gap-2">
                   <Calendar className="h-5 w-5 text-gold-dark dark:text-gold" />
-                  <span>{event.date}</span>
+                  <span>{formattedDate}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <MapPin className="h-5 w-5 text-gold-dark dark:text-gold" />
@@ -177,17 +287,21 @@ export default function EventDetailPage() {
                 </div>
               </div>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Button
-                  size="lg"
-                  className="bg-gold-dark hover:bg-gold-dark/90 text-white gap-2"
-                  data-testid="button-event-register"
-                >
-                  Register Now from ${event.earlyBirdPrice}
-                </Button>
-                <Button size="lg" variant="outline" className="gap-2" data-testid="button-event-hotel">
-                  <Hotel className="h-5 w-5" />
-                  Book Hotel
-                </Button>
+                <Link href={`/checkout/${event.slug}`}>
+                  <Button
+                    size="lg"
+                    className="bg-gold-dark hover:bg-gold-dark/90 text-white gap-2"
+                    data-testid="button-event-register"
+                  >
+                    Register Now from ${currentPrice}
+                  </Button>
+                </Link>
+                {event.venue && (
+                  <Button size="lg" variant="outline" className="gap-2" data-testid="button-event-hotel">
+                    <Hotel className="h-5 w-5" />
+                    Book Hotel
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -196,7 +310,7 @@ export default function EventDetailPage() {
               <dl className="space-y-4">
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">Date</dt>
-                  <dd className="font-medium">{event.date}</dd>
+                  <dd className="font-medium">{formattedDate}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">Location</dt>
@@ -210,6 +324,10 @@ export default function EventDetailPage() {
                   <dt className="text-muted-foreground">Time</dt>
                   <dd className="font-medium">9:00 AM - 4:00 PM</dd>
                 </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Current Rate</dt>
+                  <dd className="font-medium text-gold-dark dark:text-gold">{currentTierLabel}</dd>
+                </div>
               </dl>
             </Card>
           </div>
@@ -219,13 +337,13 @@ export default function EventDetailPage() {
       <section className="py-16 md:py-24">
         <div className="max-w-7xl mx-auto px-6 md:px-8">
           <SectionHeader
-            title="Choose Your Ticket"
-            subtitle="Select the registration option that works best for you."
+            title="Registration Investment"
+            subtitle="We strive to keep the Summit accessible while honoring the value of the experience."
             centered
             className="mb-12"
           />
 
-          <div className={`grid grid-cols-1 ${isMain ? "md:grid-cols-3" : "md:grid-cols-2"} gap-8 max-w-4xl mx-auto`}>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
             {pricingTiers.map((tier) => (
               <PricingTier key={tier.name} {...tier} />
             ))}
@@ -265,32 +383,135 @@ export default function EventDetailPage() {
         </div>
       </section>
 
+      {hasSpeakers && (
+        <section className="py-16 md:py-24">
+          <div className="max-w-7xl mx-auto px-6 md:px-8">
+            <SectionHeader
+              title="Featured Speakers"
+              subtitle="Learn from expert communicators aligned with summit topics."
+              centered
+              className="mb-12"
+            />
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+              {participants.speakers.map((speaker) => (
+                <SpeakerCard 
+                  key={speaker.id} 
+                  id={speaker.id}
+                  name={speaker.name}
+                  title={speaker.presentationTitle || speaker.title}
+                  company={speaker.company}
+                  imageUrl={speaker.headshotUrl}
+                  bio={speaker.bio}
+                />
+              ))}
+            </div>
+
+            <div className="text-center mt-8">
+              <Link href="/speakers">
+                <Button variant="outline" data-testid="button-event-speakers">
+                  View All Speakers
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {hasSponsors && (
+        <section className="py-16 md:py-24 bg-muted/30">
+          <div className="max-w-7xl mx-auto px-6 md:px-8">
+            <SectionHeader
+              title="Our Partners & Sponsors"
+              subtitle="Thank you to our amazing partners making this event possible."
+              centered
+              className="mb-12"
+            />
+
+            <div className="space-y-12">
+              {participants.partners && participants.partners.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-center gap-2 mb-6">
+                    <Handshake className="h-5 w-5 text-gold-dark dark:text-gold" />
+                    <h3 className="text-lg font-semibold">Partners</h3>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-8">
+                    {participants.partners.map((partner) => (
+                      <Card key={partner.id} className="p-6 flex flex-col items-center text-center min-w-[200px]" data-testid={`card-partner-${partner.id}`}>
+                        <Avatar className="h-16 w-16 mb-3">
+                          <AvatarFallback className="bg-gold/10 text-gold-dark text-lg font-semibold">
+                            {partner.company ? partner.company[0].toUpperCase() : partner.name[0].toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <p className="font-semibold">{partner.company || partner.name}</p>
+                        {partner.website && (
+                          <a href={partner.website} target="_blank" rel="noopener noreferrer" className="text-sm text-muted-foreground hover:text-gold-dark">
+                            Visit Website
+                          </a>
+                        )}
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {participants.exhibitors && participants.exhibitors.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-center gap-2 mb-6">
+                    <Building2 className="h-5 w-5 text-gold-dark dark:text-gold" />
+                    <h3 className="text-lg font-semibold">Exhibitors</h3>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-8">
+                    {participants.exhibitors.map((exhibitor) => (
+                      <Card key={exhibitor.id} className="p-6 flex flex-col items-center text-center min-w-[200px]" data-testid={`card-exhibitor-${exhibitor.id}`}>
+                        <Avatar className="h-16 w-16 mb-3">
+                          <AvatarFallback className="bg-muted text-muted-foreground text-lg font-semibold">
+                            {exhibitor.company ? exhibitor.company[0].toUpperCase() : exhibitor.name[0].toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <p className="font-semibold">{exhibitor.company || exhibitor.name}</p>
+                        {exhibitor.website && (
+                          <a href={exhibitor.website} target="_blank" rel="noopener noreferrer" className="text-sm text-muted-foreground hover:text-gold-dark">
+                            Visit Website
+                          </a>
+                        )}
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {participants.vendors && participants.vendors.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-center gap-2 mb-6">
+                    <Store className="h-5 w-5 text-gold-dark dark:text-gold" />
+                    <h3 className="text-lg font-semibold">Vendors</h3>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-8">
+                    {participants.vendors.map((vendor) => (
+                      <Card key={vendor.id} className="p-6 flex flex-col items-center text-center min-w-[200px]" data-testid={`card-vendor-${vendor.id}`}>
+                        <Avatar className="h-16 w-16 mb-3">
+                          <AvatarFallback className="bg-muted text-muted-foreground text-lg font-semibold">
+                            {vendor.company ? vendor.company[0].toUpperCase() : vendor.name[0].toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <p className="font-semibold">{vendor.company || vendor.name}</p>
+                        {vendor.website && (
+                          <a href={vendor.website} target="_blank" rel="noopener noreferrer" className="text-sm text-muted-foreground hover:text-gold-dark">
+                            Visit Website
+                          </a>
+                        )}
+                      </Card>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="py-16 md:py-24">
-        <div className="max-w-7xl mx-auto px-6 md:px-8">
-          <SectionHeader
-            title="Featured Speakers"
-            subtitle="Learn from expert communicators aligned with summit topics."
-            centered
-            className="mb-12"
-          />
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {mockSpeakers.map((speaker) => (
-              <SpeakerCard key={speaker.id} {...speaker} />
-            ))}
-          </div>
-
-          <div className="text-center mt-8">
-            <Link href="/speakers">
-              <Button variant="outline" data-testid="button-event-speakers">
-                View All Speakers
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <section className="py-16 md:py-24 bg-muted/30">
         <div className="max-w-3xl mx-auto px-6 md:px-8">
           <SectionHeader
             title="Frequently Asked Questions"
@@ -324,15 +545,19 @@ export default function EventDetailPage() {
           </h2>
           <p className="text-lg text-white/80 mb-8">
             Don't miss your opportunity to join the Goal Achievers Summit in {event.city}. 
-            Early bird pricing is available for a limited time.
+            {currentTier === "founders" ? " Founder's Rate pricing is available for a limited time." : 
+             currentTier === "early_bird" ? " Early Bird pricing is available now." :
+             " Register now to secure your spot."}
           </p>
-          <Button
-            size="lg"
-            className="bg-white text-gold-dark hover:bg-white/90 gap-2 text-lg px-8 py-6 rounded-full"
-            data-testid="button-event-cta"
-          >
-            Register Now from ${event.earlyBirdPrice}
-          </Button>
+          <Link href={`/checkout/${event.slug}`}>
+            <Button
+              size="lg"
+              className="bg-white text-gold-dark hover:bg-white/90 gap-2 text-lg px-8 py-6 rounded-full"
+              data-testid="button-event-cta"
+            >
+              Register Now from ${currentPrice}
+            </Button>
+          </Link>
         </div>
       </section>
     </MainLayout>

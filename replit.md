@@ -5,7 +5,7 @@
 This is a full-stack web application for the Goal Achievers Summit - a national conference and event series. The platform serves as a complete event management system including:
 
 - **Public Marketing Site**: Event listings, speaker information, registration, and about pages
-- **Ticketing System**: Stripe-powered checkout with tiered pricing (early bird, regular, special)
+- **Ticketing System**: Stripe-powered checkout with three-tier dynamic pricing (Founder's Rate: 60+ days, Early Bird: 30-59 days, Standard: <30 days), plus special pricing for Orlando event
 - **Role-Based Portals**: Speaker Hub for speakers, promotional asset portals for exhibitors/vendors/partners
 - **Admin Dashboard**: Event management, user administration, application review, and reporting
 - **Speaker Attribution System**: Unique affiliate codes with included ticket allocations and tiered payout tracking

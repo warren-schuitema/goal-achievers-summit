@@ -50,8 +50,9 @@ interface EventWithDetails {
   eventType: "regional" | "main";
   startDate: string;
   endDate: string;
+  founderPrice: string;
   earlyBirdPrice: string;
-  regularPrice: string;
+  standardPrice: string;
   specialPrice: string | null;
   isPublished: boolean;
   speakerCount?: number;
@@ -278,8 +279,9 @@ export default function AdminEventsPage() {
               <div className="space-y-2">
                 <h3 className="font-semibold">Pricing</h3>
                 <div className="flex gap-4">
+                  <Badge variant="outline">Founder's: ${selectedEvent.founderPrice}</Badge>
                   <Badge variant="outline">Early Bird: ${selectedEvent.earlyBirdPrice}</Badge>
-                  <Badge variant="outline">Regular: ${selectedEvent.regularPrice}</Badge>
+                  <Badge variant="outline">Standard: ${selectedEvent.standardPrice}</Badge>
                   {selectedEvent.specialPrice && (
                     <Badge variant="outline">Special: ${selectedEvent.specialPrice}</Badge>
                   )}

@@ -1,0 +1,643 @@
+import { useRoute, Link, Redirect } from "wouter";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { PortalLayout } from "@/components/layout/portal-layout";
+import { adminLinks } from "@/lib/constants";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { 
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { 
+  ArrowLeft,
+  Mic,
+  Upload,
+  File,
+  Image,
+  Video,
+  FileText,
+  Trash2,
+  Download,
+  Eye,
+  EyeOff,
+  Calendar,
+  Ticket,
+  Code,
+  Building,
+  Mail,
+  User
+} from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { format } from "date-fns";
+
+interface SpeakerDetail {
+  id: string;
+  userId: string;
+  speakerCode: string;
+  presentationTitle: string | null;
+  presentationDescription: string | null;
+  speakingTopics: string | null;
+  isActive: boolean;
+  createdAt: string;
+  user: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    company: string | null;
+    title: string | null;
+    bio: string | null;
+    headshotUrl: string | null;
+  } | null;
+  assets: Asset[];
+  allocations: Allocation[];
+  totalAttributions: number;
+  events: EventInfo[];
+}
+
+interface Asset {
+  id: string;
+  name: string;
+  description: string | null;
+  fileUrl: string;
+  fileType: string | null;
+  category: string | null;
+  createdAt: string;
+}
+
+interface Allocation {
+  id: string;
+  eventId: string;
+  totalAllocation: number;
+  usedAllocation: number;
+}
+
+interface EventInfo {
+  id: string;
+  name: string;
+  city: string;
+  state: string;
+  startDate: string;
+}
+
+interface UserProfile {
+  user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    role: string;
+  };
+}
+
+export default function SpeakerDetailPage() {
+  const [, params] = useRoute("/admin/speakers/:id");
+  const { toast } = useToast();
+  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const [uploadData, setUploadData] = useState({
+    name: "",
+    description: "",
+    category: "speaker_promo",
+  });
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
+    queryKey: ['/api/auth/me'],
+  });
+
+  const { data: speaker, isLoading } = useQuery<SpeakerDetail>({
+    queryKey: ['/api/admin/speakers', params?.id],
+    enabled: !!params?.id && !!profile?.user && profile.user.role === 'admin',
+  });
+
+  const user = profile?.user ? {
+    name: `${profile.user.firstName} ${profile.user.lastName}`,
+    email: profile.user.email,
+    role: "Administrator",
+  } : {
+    name: "Loading...",
+    email: "",
+    role: "Administrator",
+  };
+
+  if (!profileLoading && !profile?.user) {
+    return <Redirect to="/login" />;
+  }
+  
+  if (!profileLoading && profile?.user && profile.user.role !== 'admin') {
+    return <Redirect to="/" />;
+  }
+
+  const toggleActiveMutation = useMutation({
+    mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
+      return apiRequest("PATCH", `/api/admin/speakers/${id}`, { isActive });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers'] });
+      toast({
+        title: "Speaker updated",
+        description: "Public visibility has been updated.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update speaker visibility.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteAssetMutation = useMutation({
+    mutationFn: async (assetId: string) => {
+      return apiRequest("DELETE", `/api/admin/assets/${assetId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers', params?.id] });
+      toast({
+        title: "Asset deleted",
+        description: "The asset has been removed.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete asset.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleUpload = async () => {
+    if (!selectedFile || !uploadData.name) {
+      toast({
+        title: "Missing information",
+        description: "Please select a file and provide a name.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const urlResponse = await apiRequest("POST", `/api/admin/speakers/${params?.id}/assets/upload-url`, {
+        name: uploadData.name,
+        size: selectedFile.size,
+        contentType: selectedFile.type,
+        category: uploadData.category,
+        description: uploadData.description,
+      });
+      const { uploadURL, objectPath } = await urlResponse.json();
+
+      await fetch(uploadURL, {
+        method: "PUT",
+        body: selectedFile,
+        headers: {
+          "Content-Type": selectedFile.type || "application/octet-stream",
+        },
+      });
+
+      await apiRequest("POST", `/api/admin/speakers/${params?.id}/assets`, {
+        name: uploadData.name,
+        description: uploadData.description || null,
+        fileUrl: objectPath,
+        fileType: selectedFile.type,
+        category: uploadData.category,
+      });
+
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers', params?.id] });
+      
+      toast({
+        title: "Asset uploaded",
+        description: "The promotional asset has been added successfully.",
+      });
+      
+      setUploadDialogOpen(false);
+      setSelectedFile(null);
+      setUploadData({ name: "", description: "", category: "speaker_promo" });
+    } catch (error) {
+      console.error("Upload error:", error);
+      toast({
+        title: "Upload failed",
+        description: "There was an error uploading the asset. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const getFileIcon = (fileType: string | null) => {
+    if (!fileType) return <File className="h-4 w-4" />;
+    if (fileType.startsWith("image/")) return <Image className="h-4 w-4" />;
+    if (fileType.startsWith("video/")) return <Video className="h-4 w-4" />;
+    if (fileType.includes("pdf")) return <FileText className="h-4 w-4" />;
+    return <File className="h-4 w-4" />;
+  };
+
+  if (isLoading || profileLoading) {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <div className="p-6 md:p-8 space-y-8">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-64 w-full" />
+          <Skeleton className="h-48 w-full" />
+        </div>
+      </PortalLayout>
+    );
+  }
+
+  if (!speaker) {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <div className="p-6 md:p-8 text-center">
+          <Mic className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+          <h2 className="text-xl font-semibold mb-2">Speaker Not Found</h2>
+          <Link href="/admin/speakers">
+            <Button variant="outline" className="gap-2">
+              <ArrowLeft className="h-4 w-4" />
+              Back to Speakers
+            </Button>
+          </Link>
+        </div>
+      </PortalLayout>
+    );
+  }
+
+  const initials = speaker.user 
+    ? `${speaker.user.firstName[0]}${speaker.user.lastName[0]}`.toUpperCase()
+    : "SP";
+
+  return (
+    <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+      <div className="p-6 md:p-8 space-y-8">
+        <div className="flex items-center gap-4">
+          <Link href="/admin/speakers">
+            <Button variant="ghost" size="icon" data-testid="button-back-speakers">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-3xl font-bold font-display">Speaker Profile</h1>
+            <p className="text-muted-foreground">
+              View and manage speaker details and promotional assets
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-1 space-y-6">
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex flex-col items-center text-center space-y-4">
+                <Avatar className="h-24 w-24">
+                  {speaker.user?.headshotUrl && (
+                    <AvatarImage src={speaker.user.headshotUrl} alt={`${speaker.user.firstName} ${speaker.user.lastName}`} />
+                  )}
+                  <AvatarFallback className="text-2xl font-semibold bg-gold/10 text-gold-dark">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+                <div>
+                  <h2 className="text-xl font-bold">
+                    {speaker.user?.firstName} {speaker.user?.lastName}
+                  </h2>
+                  {speaker.user?.title && (
+                    <p className="text-muted-foreground">{speaker.user.title}</p>
+                  )}
+                  {speaker.user?.company && (
+                    <p className="text-sm text-muted-foreground flex items-center justify-center gap-1 mt-1">
+                      <Building className="h-3 w-3" />
+                      {speaker.user.company}
+                    </p>
+                  )}
+                </div>
+                <Badge variant="outline" className="font-mono">
+                  <Code className="h-3 w-3 mr-1" />
+                  {speaker.speakerCode}
+                </Badge>
+                <div className="flex items-center gap-2 pt-4 w-full justify-center">
+                  <Switch
+                    checked={speaker.isActive}
+                    onCheckedChange={(checked) => 
+                      toggleActiveMutation.mutate({ id: speaker.id, isActive: checked })
+                    }
+                    disabled={toggleActiveMutation.isPending}
+                    data-testid="switch-speaker-visibility"
+                  />
+                  <span className="text-sm">
+                    {speaker.isActive ? (
+                      <span className="flex items-center gap-1 text-green-600">
+                        <Eye className="h-4 w-4" /> Public
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-muted-foreground">
+                        <EyeOff className="h-4 w-4" /> Hidden
+                      </span>
+                    )}
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Contact Info</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm">{speaker.user?.email}</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Presentation</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div>
+                <p className="text-sm text-muted-foreground">Title</p>
+                <p className="font-medium">{speaker.presentationTitle || "Not set"}</p>
+              </div>
+              {speaker.presentationDescription && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Description</p>
+                  <p className="text-sm">{speaker.presentationDescription}</p>
+                </div>
+              )}
+              {speaker.speakingTopics && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Topics</p>
+                  <p className="text-sm">{speaker.speakingTopics}</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Statistics</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground flex items-center gap-2">
+                  <Calendar className="h-4 w-4" /> Events
+                </span>
+                <Badge variant="secondary">{speaker.events?.length || 0}</Badge>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground flex items-center gap-2">
+                  <Ticket className="h-4 w-4" /> Ticket Allocations
+                </span>
+                <Badge variant="secondary">
+                  {speaker.allocations?.reduce((sum, a) => sum + a.usedAllocation, 0) || 0} / 
+                  {speaker.allocations?.reduce((sum, a) => sum + a.totalAllocation, 0) || 0}
+                </Badge>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground flex items-center gap-2">
+                  <User className="h-4 w-4" /> Attributions
+                </span>
+                <Badge variant="secondary">{speaker.totalAttributions || 0} tickets</Badge>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+              <div>
+                <CardTitle>Promotional Assets</CardTitle>
+                <CardDescription>
+                  Upload and manage promotional materials for this speaker
+                </CardDescription>
+              </div>
+              <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button className="gap-2" data-testid="button-upload-speaker-asset">
+                    <Upload className="h-4 w-4" />
+                    Upload Asset
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Upload Promotional Asset</DialogTitle>
+                    <DialogDescription>
+                      Add promotional materials for {speaker.user?.firstName} {speaker.user?.lastName}
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div>
+                      <Label htmlFor="asset-name">Asset Name</Label>
+                      <Input
+                        id="asset-name"
+                        placeholder="e.g., Speaker Headshot"
+                        value={uploadData.name}
+                        onChange={(e) => setUploadData({ ...uploadData, name: e.target.value })}
+                        data-testid="input-asset-name"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="asset-description">Description (optional)</Label>
+                      <Textarea
+                        id="asset-description"
+                        placeholder="Brief description of the asset..."
+                        value={uploadData.description}
+                        onChange={(e) => setUploadData({ ...uploadData, description: e.target.value })}
+                        data-testid="input-asset-description"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="asset-category">Category</Label>
+                      <Select
+                        value={uploadData.category}
+                        onValueChange={(value) => setUploadData({ ...uploadData, category: value })}
+                      >
+                        <SelectTrigger data-testid="select-asset-category">
+                          <SelectValue placeholder="Select category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="speaker_promo">Promotional Material</SelectItem>
+                          <SelectItem value="headshot">Headshot</SelectItem>
+                          <SelectItem value="presentation">Presentation</SelectItem>
+                          <SelectItem value="bio">Bio Document</SelectItem>
+                          <SelectItem value="video">Video</SelectItem>
+                          <SelectItem value="other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="asset-file">Select File</Label>
+                      <Input
+                        id="asset-file"
+                        type="file"
+                        onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                        data-testid="input-asset-file"
+                      />
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setUploadDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button 
+                      onClick={handleUpload} 
+                      disabled={uploading || !selectedFile || !uploadData.name}
+                      data-testid="button-confirm-upload"
+                    >
+                      {uploading ? "Uploading..." : "Upload"}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </CardHeader>
+            <CardContent>
+              {speaker.assets?.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground">
+                  <Upload className="h-12 w-12 mx-auto mb-4" />
+                  <p>No promotional assets uploaded yet.</p>
+                  <p className="text-sm">Click "Upload Asset" to add materials.</p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Uploaded</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {speaker.assets?.map((asset) => (
+                      <TableRow key={asset.id} data-testid={`asset-row-${asset.id}`}>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            {getFileIcon(asset.fileType)}
+                            <div>
+                              <p className="font-medium">{asset.name}</p>
+                              {asset.description && (
+                                <p className="text-sm text-muted-foreground truncate max-w-[200px]">
+                                  {asset.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="capitalize">
+                            {asset.category?.replace(/_/g, " ") || "General"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {format(new Date(asset.createdAt), "MMM d, yyyy")}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <a href={asset.fileUrl} target="_blank" rel="noopener noreferrer">
+                              <Button variant="ghost" size="icon" data-testid={`button-download-asset-${asset.id}`}>
+                                <Download className="h-4 w-4" />
+                              </Button>
+                            </a>
+                            <Button 
+                              variant="ghost" 
+                              size="icon"
+                              onClick={() => deleteAssetMutation.mutate(asset.id)}
+                              disabled={deleteAssetMutation.isPending}
+                              data-testid={`button-delete-asset-${asset.id}`}
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          {speaker.events && speaker.events.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Assigned Events</CardTitle>
+                <CardDescription>
+                  Events where this speaker is scheduled to present
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {speaker.events.map((event) => (
+                    <div 
+                      key={event.id} 
+                      className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
+                      data-testid={`event-assignment-${event.id}`}
+                    >
+                      <div>
+                        <p className="font-medium">{event.name}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {event.city}, {event.state} • {format(new Date(event.startDate), "MMM d, yyyy")}
+                        </p>
+                      </div>
+                      <Badge variant="secondary">
+                        <Calendar className="h-3 w-3 mr-1" />
+                        Assigned
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {speaker.user?.bio && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Biography</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-muted-foreground whitespace-pre-wrap">{speaker.user.bio}</p>
+              </CardContent>
+            </Card>
+          )}
+          </div>
+        </div>
+      </div>
+    </PortalLayout>
+  );
+}

@@ -7,7 +7,7 @@ export const userRoleEnum = pgEnum("user_role", ["admin", "speaker", "exhibitor"
 export const applicationStatusEnum = pgEnum("application_status", ["pending", "approved", "rejected"]);
 export const eventDecisionStatusEnum = pgEnum("event_decision_status", ["pending", "approved", "denied"]);
 export const eventTypeEnum = pgEnum("event_type", ["regional", "main"]);
-export const ticketTierEnum = pgEnum("ticket_tier", ["early_bird", "regular", "special"]);
+export const ticketTierEnum = pgEnum("ticket_tier", ["founders", "early_bird", "standard", "special"]);
 
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -44,10 +44,10 @@ export const events = pgTable("events", {
   startDate: timestamp("start_date").notNull(),
   endDate: timestamp("end_date").notNull(),
   hotelLink: text("hotel_link"),
+  founderPrice: decimal("founder_price", { precision: 10, scale: 2 }).notNull(),
   earlyBirdPrice: decimal("early_bird_price", { precision: 10, scale: 2 }).notNull(),
-  regularPrice: decimal("regular_price", { precision: 10, scale: 2 }).notNull(),
+  standardPrice: decimal("standard_price", { precision: 10, scale: 2 }).notNull(),
   specialPrice: decimal("special_price", { precision: 10, scale: 2 }),
-  earlyBirdDeadline: timestamp("early_bird_deadline"),
   expectedAttendance: integer("expected_attendance").default(300),
   isPublished: boolean("is_published").default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -77,6 +77,7 @@ export const speakersRelations = relations(speakers, ({ one, many }) => ({
   allocations: many(speakerAllocations),
   attributions: many(purchaseAttributions),
   eventAssignments: many(eventSpeakers),
+  assets: many(assets),
 }));
 
 export const eventSpeakers = pgTable("event_speakers", {
@@ -198,11 +199,13 @@ export const assets = pgTable("assets", {
   category: text("category"),
   accessRoles: text("access_roles"),
   eventId: varchar("event_id").references(() => events.id),
+  speakerId: varchar("speaker_id").references(() => speakers.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const assetsRelations = relations(assets, ({ one }) => ({
   event: one(events, { fields: [assets.eventId], references: [events.id] }),
+  speaker: one(speakers, { fields: [assets.speakerId], references: [speakers.id] }),
 }));
 
 export const updates = pgTable("updates", {
@@ -313,3 +316,60 @@ export const events2026 = [
   { city: "Atlanta", state: "GA", region: "Southeast", date: "2026-12-04", type: "regional" },
   { city: "Orlando", state: "FL", region: "International", date: "2026-12-29", endDate: "2026-12-30", type: "main" },
 ] as const;
+
+// Calculate ticket tier based on days until event
+// Founder's Rate: 60+ days before event
+// Early Bird Rate: 59-30 days before event
+// Standard Rate: 29 days or less before event
+export type TicketTierType = "founders" | "early_bird" | "standard";
+
+export function calculateTicketTier(eventStartDate: Date, purchaseDate: Date = new Date()): TicketTierType {
+  // Normalize both dates to midnight UTC to avoid timezone issues
+  const eventDateOnly = new Date(Date.UTC(
+    eventStartDate.getFullYear(), 
+    eventStartDate.getMonth(), 
+    eventStartDate.getDate()
+  ));
+  const purchaseDateOnly = new Date(Date.UTC(
+    purchaseDate.getFullYear(), 
+    purchaseDate.getMonth(), 
+    purchaseDate.getDate()
+  ));
+  
+  const msPerDay = 1000 * 60 * 60 * 24;
+  const daysUntilEvent = Math.floor((eventDateOnly.getTime() - purchaseDateOnly.getTime()) / msPerDay);
+  
+  if (daysUntilEvent >= 60) {
+    return "founders";
+  } else if (daysUntilEvent >= 30) {
+    return "early_bird";
+  } else {
+    return "standard";
+  }
+}
+
+export function getTicketPrice(event: { founderPrice: string | number; earlyBirdPrice: string | number; standardPrice: string | number }, tier: TicketTierType): number {
+  switch (tier) {
+    case "founders":
+      return typeof event.founderPrice === 'string' ? parseFloat(event.founderPrice) : event.founderPrice;
+    case "early_bird":
+      return typeof event.earlyBirdPrice === 'string' ? parseFloat(event.earlyBirdPrice) : event.earlyBirdPrice;
+    case "standard":
+      return typeof event.standardPrice === 'string' ? parseFloat(event.standardPrice) : event.standardPrice;
+    default:
+      return typeof event.standardPrice === 'string' ? parseFloat(event.standardPrice) : event.standardPrice;
+  }
+}
+
+export function getTicketTierLabel(tier: TicketTierType): string {
+  switch (tier) {
+    case "founders":
+      return "Founder's Rate";
+    case "early_bird":
+      return "Early Bird Rate";
+    case "standard":
+      return "Standard Rate";
+    default:
+      return "Standard Rate";
+  }
+}

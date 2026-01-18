@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -218,9 +219,11 @@ export default function AdminSpeakersPage() {
               filteredSpeakers.map((speaker) => (
                 <TableRow key={speaker.id} data-testid={`speaker-row-${speaker.id}`}>
                   <TableCell>
-                    <div className="font-medium">
-                      {speaker.user?.firstName} {speaker.user?.lastName}
-                    </div>
+                    <Link href={`/admin/speakers/${speaker.id}`} className="hover:underline">
+                      <div className="font-medium text-gold-dark dark:text-gold">
+                        {speaker.user?.firstName} {speaker.user?.lastName}
+                      </div>
+                    </Link>
                     <div className="text-sm text-muted-foreground">
                       {speaker.user?.email}
                     </div>
