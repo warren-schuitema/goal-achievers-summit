@@ -11,7 +11,7 @@ import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClie
 import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail } from "./email";
 import { syncEventDecisionsToHubSpot } from "./hubspot";
 import crypto from "crypto";
-import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
+import { registerObjectStorageRoutes, ObjectStorageService, ObjectNotFoundError } from "./replit_integrations/object_storage";
 
 declare module "express-session" {
   interface SessionData {
@@ -428,6 +428,238 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching events:", error);
       res.status(500).json({ error: "Failed to fetch events" });
+    }
+  });
+
+  // Get events with detailed counts for speakers, exhibitors, vendors, partners, tickets
+  app.get("/api/admin/events-with-details", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const [events, applications, purchases, eventSpeakersData] = await Promise.all([
+        storage.getEvents(),
+        storage.getApplications(),
+        storage.getPurchases(),
+        storage.getEventSpeakers(),
+      ]);
+
+      const eventsWithDetails = events.map(event => {
+        // Count speakers assigned to this event
+        const speakerCount = eventSpeakersData.filter(es => es.eventId === event.id).length;
+        
+        // Count approved applications by type for this event
+        const approvedApps = applications.filter(app => {
+          if (app.status !== 'approved') return false;
+          try {
+            const selectedEvents = app.selectedEvents ? JSON.parse(app.selectedEvents) : [];
+            return selectedEvents.includes(event.id);
+          } catch {
+            return false;
+          }
+        });
+        
+        const exhibitorCount = approvedApps.filter(app => app.applicationType === 'exhibitor').length;
+        const vendorCount = approvedApps.filter(app => app.applicationType === 'vendor').length;
+        const partnerCount = approvedApps.filter(app => app.applicationType === 'partner').length;
+        
+        // Count tickets and revenue for this event
+        const eventPurchases = purchases.filter(p => p.eventId === event.id && p.status === 'confirmed');
+        const ticketCount = eventPurchases.reduce((sum, p) => sum + p.quantity, 0);
+        const revenue = eventPurchases.reduce((sum, p) => sum + parseFloat(p.totalAmount), 0);
+
+        return {
+          ...event,
+          speakerCount,
+          exhibitorCount,
+          vendorCount,
+          partnerCount,
+          ticketCount,
+          revenue,
+        };
+      });
+
+      res.json(eventsWithDetails);
+    } catch (error) {
+      console.error("Error fetching events with details:", error);
+      res.status(500).json({ error: "Failed to fetch events" });
+    }
+  });
+
+  // Get all users for admin panel
+  app.get("/api/admin/users", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const users = await storage.getUsers();
+      res.json(users);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ error: "Failed to fetch users" });
+    }
+  });
+
+  // Get speakers with details (allocations, attributions, user info)
+  app.get("/api/admin/speakers-with-details", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const [speakersData, users, allocations, attributions, eventSpeakers] = await Promise.all([
+        storage.getSpeakers(),
+        storage.getUsers(),
+        storage.getAllSpeakerAllocations(),
+        storage.getPurchaseAttributions(),
+        storage.getEventSpeakers(),
+      ]);
+
+      const speakersWithDetails = speakersData.map(speaker => {
+        const user = users.find(u => u.id === speaker.userId);
+        const speakerAllocationsData = allocations.filter(a => a.speakerId === speaker.id);
+        const speakerAttributionsData = attributions.filter(a => a.speakerId === speaker.id);
+        const speakerEvents = eventSpeakers.filter(es => es.speakerId === speaker.id);
+        
+        const totalAllocations = speakerAllocationsData.reduce((sum, a) => sum + a.totalAllocation, 0);
+        const usedAllocations = speakerAllocationsData.reduce((sum, a) => sum + a.usedAllocation, 0);
+        const totalAttributions = speakerAttributionsData.length;
+        const eventCount = speakerEvents.length;
+
+        return {
+          ...speaker,
+          user: user ? {
+            firstName: user.firstName,
+            lastName: user.lastName,
+            email: user.email,
+            company: user.company,
+          } : null,
+          totalAllocations,
+          usedAllocations,
+          totalAttributions,
+          eventCount,
+        };
+      });
+
+      res.json(speakersWithDetails);
+    } catch (error) {
+      console.error("Error fetching speakers with details:", error);
+      res.status(500).json({ error: "Failed to fetch speakers" });
+    }
+  });
+
+  // Update speaker (for toggling visibility)
+  app.patch("/api/admin/speakers/:id", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const speaker = await storage.updateSpeaker(req.params.id, req.body);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker not found" });
+      }
+      res.json(speaker);
+    } catch (error) {
+      console.error("Error updating speaker:", error);
+      res.status(500).json({ error: "Failed to update speaker" });
+    }
+  });
+
+  // Get purchases with event details for tickets page
+  app.get("/api/admin/purchases-with-details", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const [purchasesData, events] = await Promise.all([
+        storage.getPurchases(),
+        storage.getEvents(),
+      ]);
+
+      const purchasesWithDetails = purchasesData.map(purchase => {
+        const event = events.find(e => e.id === purchase.eventId);
+        return {
+          ...purchase,
+          event: event ? {
+            name: event.name,
+            city: event.city,
+            state: event.state,
+          } : null,
+        };
+      });
+
+      res.json(purchasesWithDetails);
+    } catch (error) {
+      console.error("Error fetching purchases:", error);
+      res.status(500).json({ error: "Failed to fetch purchases" });
+    }
+  });
+
+  // Get assets for admin
+  app.get("/api/admin/assets", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const assets = await storage.getAssets();
+      res.json(assets);
+    } catch (error) {
+      console.error("Error fetching assets:", error);
+      res.status(500).json({ error: "Failed to fetch assets" });
+    }
+  });
+
+  // Request presigned URL for admin asset upload
+  app.post("/api/admin/assets/upload-url", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const objectStorageService = new ObjectStorageService();
+      const { name, size, contentType, category, description, accessRoles, eventId } = req.body;
+
+      if (!name) {
+        return res.status(400).json({ error: "Missing required field: name" });
+      }
+
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+
+      res.json({
+        uploadURL,
+        objectPath,
+        metadata: { name, size, contentType, category, description, accessRoles, eventId },
+      });
+    } catch (error) {
+      console.error("Error generating asset upload URL:", error);
+      res.status(500).json({ error: "Failed to generate upload URL" });
+    }
+  });
+
+  // Create asset record after successful upload
+  app.post("/api/admin/assets", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const { name, description, fileUrl, fileType, category, accessRoles, eventId } = req.body;
+
+      if (!name || !fileUrl) {
+        return res.status(400).json({ error: "Missing required fields: name and fileUrl" });
+      }
+
+      const asset = await storage.createAsset({
+        name,
+        description: description || null,
+        fileUrl,
+        fileType: fileType || null,
+        category: category || null,
+        accessRoles: accessRoles || null,
+        eventId: eventId || null,
+      });
+
+      res.status(201).json(asset);
+    } catch (error) {
+      console.error("Error creating asset:", error);
+      res.status(500).json({ error: "Failed to create asset" });
+    }
+  });
+
+  // Delete asset
+  app.delete("/api/admin/assets/:id", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const assets = await storage.getAssets();
+      const asset = assets.find(a => a.id === req.params.id);
+      
+      if (asset && asset.fileUrl) {
+        try {
+          const objectStorageService = new ObjectStorageService();
+          await objectStorageService.deleteObjectByPath(asset.fileUrl);
+        } catch (e) {
+          console.log("Could not delete object from storage:", e);
+        }
+      }
+      
+      await storage.deleteAsset(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting asset:", error);
+      res.status(500).json({ error: "Failed to delete asset" });
     }
   });
 

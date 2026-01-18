@@ -36,8 +36,12 @@ export interface IStorage {
   updateSpeaker(id: string, data: Partial<InsertSpeaker>): Promise<Speaker | undefined>;
   getSpeakerSchedule(speakerId: string): Promise<any[]>;
   
+  getEventSpeakers(): Promise<EventSpeaker[]>;
+  getUsers(): Promise<User[]>;
+  
   getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined>;
-  getSpeakerAllocations(speakerId: string): Promise<SpeakerAllocation[]>;
+  getSpeakerAllocations(speakerId?: string): Promise<SpeakerAllocation[]>;
+  getAllSpeakerAllocations(): Promise<SpeakerAllocation[]>;
   createSpeakerAllocation(allocation: InsertSpeakerAllocation): Promise<SpeakerAllocation>;
   updateSpeakerAllocation(id: string, usedAllocation: number): Promise<SpeakerAllocation | undefined>;
   deleteSpeakerAllocation(speakerId: string, eventId: string): Promise<void>;
@@ -62,10 +66,12 @@ export interface IStorage {
   
   createPurchaseAttribution(attribution: InsertPurchaseAttribution): Promise<PurchaseAttribution>;
   getAttributionsBySpeaker(speakerId: string): Promise<PurchaseAttribution[]>;
+  getPurchaseAttributions(): Promise<PurchaseAttribution[]>;
   
   getAssets(): Promise<Asset[]>;
   getAssetsByCategory(category: string): Promise<Asset[]>;
   createAsset(asset: InsertAsset): Promise<Asset>;
+  deleteAsset(id: string): Promise<void>;
   
   getUpdates(): Promise<Update[]>;
   createUpdate(update: InsertUpdate): Promise<Update>;
@@ -211,6 +217,14 @@ export class DatabaseStorage implements IStorage {
     return assignments;
   }
 
+  async getEventSpeakers(): Promise<EventSpeaker[]> {
+    return db.select().from(eventSpeakers);
+  }
+
+  async getUsers(): Promise<User[]> {
+    return db.select().from(users).orderBy(desc(users.createdAt));
+  }
+
   async getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined> {
     const [allocation] = await db.select().from(speakerAllocations)
       .where(and(
@@ -220,9 +234,16 @@ export class DatabaseStorage implements IStorage {
     return allocation || undefined;
   }
 
-  async getSpeakerAllocations(speakerId: string): Promise<SpeakerAllocation[]> {
-    return db.select().from(speakerAllocations)
-      .where(eq(speakerAllocations.speakerId, speakerId));
+  async getSpeakerAllocations(speakerId?: string): Promise<SpeakerAllocation[]> {
+    if (speakerId) {
+      return db.select().from(speakerAllocations)
+        .where(eq(speakerAllocations.speakerId, speakerId));
+    }
+    return db.select().from(speakerAllocations);
+  }
+
+  async getAllSpeakerAllocations(): Promise<SpeakerAllocation[]> {
+    return db.select().from(speakerAllocations);
   }
 
   async createSpeakerAllocation(insertAllocation: InsertSpeakerAllocation): Promise<SpeakerAllocation> {
@@ -354,6 +375,10 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(purchaseAttributions.createdAt));
   }
 
+  async getPurchaseAttributions(): Promise<PurchaseAttribution[]> {
+    return db.select().from(purchaseAttributions);
+  }
+
   async getAssets(): Promise<Asset[]> {
     return db.select().from(assets).orderBy(desc(assets.createdAt));
   }
@@ -365,6 +390,10 @@ export class DatabaseStorage implements IStorage {
   async createAsset(insertAsset: InsertAsset): Promise<Asset> {
     const [asset] = await db.insert(assets).values(insertAsset).returning();
     return asset;
+  }
+
+  async deleteAsset(id: string): Promise<void> {
+    await db.delete(assets).where(eq(assets.id, id));
   }
 
   async getUpdates(): Promise<Update[]> {

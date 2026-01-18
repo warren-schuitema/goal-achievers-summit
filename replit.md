@@ -48,6 +48,15 @@ client/           # React frontend
   src/
     components/   # UI components (layout, forms, ui primitives)
     pages/        # Route pages (public + portal pages)
+      admin/      # Admin dashboard pages
+        index.tsx       # Main dashboard router + overview
+        applications.tsx # Application review
+        events.tsx      # Event management
+        users.tsx       # User management
+        speakers.tsx    # Speaker management with visibility toggle
+        tickets.tsx     # Ticket sales view
+        assets.tsx      # Asset management
+        reports.tsx     # Performance reports
     hooks/        # Custom React hooks
     lib/          # Utilities, constants, query client
 server/           # Express backend
@@ -57,6 +66,17 @@ server/           # Express backend
 shared/           # Shared code between client/server
   schema.ts       # Drizzle schema definitions
 ```
+
+### Admin Dashboard Pages
+- **/admin** - Overview with stats cards and quick actions
+- **/admin/applications** - Review speaker/exhibitor/vendor/partner applications
+- **/admin/events** - Create, edit, publish events with speaker/vendor counts
+- **/admin/users** - View all users, filter by role (admin, speaker, exhibitor, vendor, partner, attendee)
+- **/admin/speakers** - Manage speakers, toggle public visibility, view allocations/attributions
+- **/admin/tickets** - View all ticket purchases with speaker code attribution
+- **/admin/assets** - Upload/manage logos, videos, documents (placeholder for object storage)
+- **/admin/reports** - Event performance metrics, speaker performance rankings
+- **/admin/settings** - Reset admin passwords with temporary password generation
 
 ### Key Design Decisions
 

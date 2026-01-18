@@ -12,6 +12,12 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import AdminApplicationsPage from "./applications";
+import AdminEventsPage from "./events";
+import AdminUsersPage from "./users";
+import AdminSpeakersPage from "./speakers";
+import AdminTicketsPage from "./tickets";
+import AdminAssetsPage from "./assets";
+import AdminReportsPage from "./reports";
 
 interface AdminStats {
   totalEvents: number;
@@ -76,6 +82,54 @@ export default function AdminDashboard() {
     return (
       <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
         <AdminApplicationsPage />
+      </PortalLayout>
+    );
+  }
+  
+  if (page === "events") {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <AdminEventsPage />
+      </PortalLayout>
+    );
+  }
+  
+  if (page === "users") {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <AdminUsersPage />
+      </PortalLayout>
+    );
+  }
+  
+  if (page === "speakers") {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <AdminSpeakersPage />
+      </PortalLayout>
+    );
+  }
+  
+  if (page === "tickets") {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <AdminTicketsPage />
+      </PortalLayout>
+    );
+  }
+  
+  if (page === "assets") {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <AdminAssetsPage />
+      </PortalLayout>
+    );
+  }
+  
+  if (page === "reports") {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <AdminReportsPage />
       </PortalLayout>
     );
   }
