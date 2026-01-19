@@ -41,6 +41,11 @@ Preferred communication style: Simple, everyday language.
 - **Provider**: Stripe via Replit's Stripe connector
 - **Features**: Checkout sessions, webhook handling for payment confirmation
 - **Sync**: stripe-replit-sync package for managed webhooks
+- **Products**: 21 pre-created Stripe products (7 events × 3 pricing tiers) for sales tracking by location
+  - Named format: "Goal Achievers Summit [City] 2026 - [Tier]"
+  - Product metadata: `event_slug`, `pricing_tier` for database lookup
+  - Seed script: `npx tsx server/seed-stripe-products.ts` (rerun when adding events/tiers)
+  - Products sync to `stripe.products` and `stripe.prices` tables via webhooks
 
 ### Project Structure
 ```
