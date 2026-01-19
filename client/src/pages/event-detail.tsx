@@ -13,7 +13,7 @@ import { PricingTier } from "@/components/ui/pricing-tier";
 import { SpeakerCard } from "@/components/ui/speaker-card";
 import { agendaSessions } from "@/lib/constants";
 import { calculateTicketTier, getTicketTierLabel } from "@shared/schema";
-import { format } from "date-fns";
+import { formatDateUTC } from "@/lib/utils";
 import {
   Accordion,
   AccordionContent,
@@ -247,7 +247,7 @@ export default function EventDetailPage() {
   const eventDate = new Date(event.startDate);
   const currentTier = calculateTicketTier(eventDate);
   const currentTierLabel = getTicketTierLabel(currentTier);
-  const formattedDate = format(eventDate, "MMMM d, yyyy");
+  const formattedDate = formatDateUTC(event.startDate);
 
   // Determine current price based on tier
   const currentPrice = currentTier === "founders" 
