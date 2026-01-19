@@ -1,4 +1,4 @@
-import { useRoute, Link } from "wouter";
+import { useRoute, Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar, MapPin, Users, Clock, Hotel, ArrowLeft, Building2, Handshake, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -183,6 +183,7 @@ const cityAttractions: Record<string, { title: string; description: string; attr
 
 export default function EventDetailPage() {
   const [, params] = useRoute("/events/:slug");
+  const [, setLocation] = useLocation();
 
   const { data: event, isLoading: eventLoading } = useQuery<EventData>({
     queryKey: ['/api/events', params?.slug],
@@ -237,94 +238,62 @@ export default function EventDetailPage() {
       ? event.earlyBirdPrice 
       : event.standardPrice;
 
-  const pricingTiers = isMain
-    ? [
-        {
-          name: "Founder's Rate",
-          price: parseFloat(event.founderPrice),
-          originalPrice: parseFloat(event.standardPrice),
-          description: "Best value - 60+ days before event",
-          features: [
-            "2-day full access",
-            "All keynote sessions",
-            "Networking events",
-            "Materials & resources",
-            "Meals included",
-            "Priority seating",
-          ],
-          isPopular: currentTier === "founders",
-        },
-        {
-          name: "Early Bird Rate",
-          price: parseFloat(event.earlyBirdPrice),
-          originalPrice: parseFloat(event.standardPrice),
-          description: "59-30 days before event",
-          features: [
-            "2-day full access",
-            "All keynote sessions",
-            "Networking events",
-            "Materials & resources",
-            "Meals included",
-          ],
-          isPopular: currentTier === "early_bird",
-        },
-        {
-          name: "Standard Rate",
-          price: parseFloat(event.standardPrice),
-          description: "Within 29 days of event",
-          features: [
-            "2-day full access",
-            "All keynote sessions",
-            "Networking events",
-            "Materials & resources",
-            "Meals included",
-          ],
-          isPopular: currentTier === "standard",
-        },
-      ]
-    : [
-        {
-          name: "Founder's Rate",
-          price: parseFloat(event.founderPrice),
-          originalPrice: parseFloat(event.standardPrice),
-          description: "Best value - 60+ days before event",
-          features: [
-            "Full-day access",
-            "All keynote sessions",
-            "Networking opportunities",
-            "Materials & resources",
-            "Lunch included",
-          ],
-          isPopular: currentTier === "founders",
-        },
-        {
-          name: "Early Bird Rate",
-          price: parseFloat(event.earlyBirdPrice),
-          originalPrice: parseFloat(event.standardPrice),
-          description: "59-30 days before event",
-          features: [
-            "Full-day access",
-            "All keynote sessions",
-            "Networking opportunities",
-            "Materials & resources",
-            "Lunch included",
-          ],
-          isPopular: currentTier === "early_bird",
-        },
-        {
-          name: "Standard Rate",
-          price: parseFloat(event.standardPrice),
-          description: "Within 29 days of event",
-          features: [
-            "Full-day access",
-            "All keynote sessions",
-            "Networking opportunities",
-            "Materials & resources",
-            "Lunch included",
-          ],
-          isPopular: currentTier === "standard",
-        },
-      ];
+  // Navigate to checkout when "Get Tickets" is clicked
+  const handleGetTickets = () => {
+    setLocation(`/events/${event.slug}/checkout`);
+  };
+
+  // Only show the current pricing tier (based on days until event)
+  const getCurrentTierData = () => {
+    const baseFeatures = isMain
+      ? [
+          "2-day full access",
+          "All keynote sessions",
+          "Networking events",
+          "Materials & resources",
+          "Meals included",
+        ]
+      : [
+          "Full-day access",
+          "All keynote sessions",
+          "Networking opportunities",
+          "Materials & resources",
+          "Lunch included",
+        ];
+
+    if (currentTier === "founders") {
+      return {
+        name: "Founder's Rate",
+        price: parseFloat(event.founderPrice),
+        originalPrice: parseFloat(event.standardPrice),
+        description: "Best value - 60+ days before event",
+        features: isMain ? [...baseFeatures, "Priority seating"] : baseFeatures,
+        isPopular: true,
+        onSelect: handleGetTickets,
+      };
+    } else if (currentTier === "early_bird") {
+      return {
+        name: "Early Bird Rate",
+        price: parseFloat(event.earlyBirdPrice),
+        originalPrice: parseFloat(event.standardPrice),
+        description: "Save now - 30-59 days before event",
+        features: baseFeatures,
+        isPopular: true,
+        onSelect: handleGetTickets,
+      };
+    } else {
+      return {
+        name: "Standard Rate",
+        price: parseFloat(event.standardPrice),
+        description: "Available now",
+        features: baseFeatures,
+        isPopular: true,
+        onSelect: handleGetTickets,
+      };
+    }
+  };
+
+  const currentPricingTier = getCurrentTierData();
 
   const hasSpeakers = participants?.speakers && participants.speakers.length > 0;
   const hasSponsors = participants && (
@@ -430,10 +399,10 @@ export default function EventDetailPage() {
             className="mb-12"
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-            {pricingTiers.map((tier) => (
-              <PricingTier key={tier.name} {...tier} />
-            ))}
+          <div className="flex justify-center">
+            <div className="w-full max-w-md">
+              <PricingTier {...currentPricingTier} />
+            </div>
           </div>
         </div>
       </section>
