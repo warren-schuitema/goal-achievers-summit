@@ -30,6 +30,7 @@ export interface IStorage {
   updateEvent(id: string, data: Partial<InsertEvent>): Promise<Event | undefined>;
   
   getSpeakers(): Promise<Speaker[]>;
+  getAllSpeakers(): Promise<Speaker[]>;
   getSpeaker(id: string): Promise<Speaker | undefined>;
   getSpeakerByCode(code: string): Promise<Speaker | undefined>;
   getSpeakerByUserId(userId: string): Promise<Speaker | undefined>;
@@ -180,7 +181,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getSpeakers(): Promise<Speaker[]> {
+    // Only returns active/visible speakers - used for public pages
     return db.select().from(speakers).where(eq(speakers.isActive, true));
+  }
+
+  async getAllSpeakers(): Promise<Speaker[]> {
+    // Returns ALL speakers regardless of visibility - used for admin pages
+    return db.select().from(speakers);
   }
 
   async getSpeaker(id: string): Promise<Speaker | undefined> {

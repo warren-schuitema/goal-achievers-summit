@@ -562,8 +562,22 @@ export async function registerRoutes(
   // Get all users for admin panel
   app.get("/api/admin/users", requireRole("admin"), async (req: Request, res: Response) => {
     try {
-      const users = await storage.getUsers();
-      res.json(users);
+      const [users, speakers] = await Promise.all([
+        storage.getUsers(),
+        storage.getAllSpeakers(),
+      ]);
+      
+      // Add speaker visibility info for users who are speakers
+      const usersWithSpeakerInfo = users.map(user => {
+        const speaker = speakers.find(s => s.userId === user.id);
+        return {
+          ...user,
+          speakerId: speaker?.id || null,
+          isPublicSpeaker: speaker?.isActive || false,
+        };
+      });
+      
+      res.json(usersWithSpeakerInfo);
     } catch (error) {
       console.error("Error fetching users:", error);
       res.status(500).json({ error: "Failed to fetch users" });
@@ -655,7 +669,7 @@ export async function registerRoutes(
   app.get("/api/admin/speakers-with-details", requireRole("admin"), async (req: Request, res: Response) => {
     try {
       const [speakersData, users, allocations, attributions, eventSpeakers] = await Promise.all([
-        storage.getSpeakers(),
+        storage.getAllSpeakers(),
         storage.getUsers(),
         storage.getAllSpeakerAllocations(),
         storage.getPurchaseAttributions(),
@@ -947,9 +961,9 @@ export async function registerRoutes(
     try {
       const event = await storage.createEvent(req.body);
       
-      // If event is published, create allocations for all approved speakers
+      // If event is published, create allocations for all speakers (regardless of visibility)
       if (event.isPublished) {
-        const speakers = await storage.getSpeakers();
+        const speakers = await storage.getAllSpeakers();
         const totalAllocation = event.eventType === "main" ? 25 : 15;
         
         for (const speaker of speakers) {
@@ -979,9 +993,9 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Event not found" });
       }
       
-      // If event is now published, ensure all speakers have allocations
+      // If event is now published, ensure all speakers have allocations (regardless of visibility)
       if (event.isPublished && req.body.isPublished) {
-        const speakers = await storage.getSpeakers();
+        const speakers = await storage.getAllSpeakers();
         const totalAllocation = event.eventType === "main" ? 25 : 15;
         
         for (const speaker of speakers) {
@@ -1895,7 +1909,7 @@ export async function registerRoutes(
     try {
       const [events, speakers, applications, purchases] = await Promise.all([
         storage.getEvents(),
-        storage.getSpeakers(),
+        storage.getAllSpeakers(),
         storage.getApplications(),
         storage.getPurchases(),
       ]);
@@ -1964,7 +1978,7 @@ export async function registerRoutes(
   app.post("/api/admin/sync-speaker-allocations", requireRole("admin"), async (req: Request, res: Response) => {
     try {
       const [speakers, events] = await Promise.all([
-        storage.getSpeakers(),
+        storage.getAllSpeakers(),
         storage.getEvents(),
       ]);
 

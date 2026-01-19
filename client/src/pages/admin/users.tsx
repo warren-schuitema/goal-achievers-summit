@@ -41,7 +41,9 @@ import {
   Handshake,
   User,
   UserPlus,
-  Loader2
+  Loader2,
+  Globe,
+  EyeOff
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -57,6 +59,8 @@ interface UserData {
   title: string | null;
   role: string;
   createdAt: string;
+  speakerId: string | null;
+  isPublicSpeaker: boolean;
 }
 
 const roleColors: Record<string, string> = {
@@ -385,13 +389,14 @@ export default function AdminUsersPage() {
               <TableHead>Email</TableHead>
               <TableHead>Company</TableHead>
               <TableHead>Role</TableHead>
+              <TableHead>Site Status</TableHead>
               <TableHead>Joined</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredUsers.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                   <Users className="h-12 w-12 mx-auto mb-4" />
                   No users found matching your criteria.
                 </TableCell>
@@ -418,6 +423,23 @@ export default function AdminUsersPage() {
                     <Badge className={roleColors[user.role] || "bg-gray-100"}>
                       {user.role}
                     </Badge>
+                  </TableCell>
+                  <TableCell>
+                    {user.role === 'speaker' && user.speakerId ? (
+                      user.isPublicSpeaker ? (
+                        <Badge className="bg-green-500/10 text-green-600 border-green-500/20">
+                          <Globe className="h-3 w-3 mr-1" />
+                          On Site
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-gray-500/10 text-gray-500 border-gray-500/20">
+                          <EyeOff className="h-3 w-3 mr-1" />
+                          Hidden
+                        </Badge>
+                      )
+                    ) : (
+                      <span className="text-muted-foreground">-</span>
+                    )}
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {format(new Date(user.createdAt), "MMM d, yyyy")}
