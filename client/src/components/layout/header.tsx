@@ -36,7 +36,9 @@ export function Header() {
   const handleLogout = async () => {
     try {
       await apiRequest('POST', '/api/auth/logout');
-      queryClient.invalidateQueries({ queryKey: ['/api/auth/me'] });
+      // Clear the auth cache completely so UI updates immediately
+      queryClient.setQueryData(['/api/auth/me'], null);
+      await queryClient.invalidateQueries({ queryKey: ['/api/auth/me'] });
       setLocation('/');
     } catch (error) {
       console.error('Logout failed:', error);
