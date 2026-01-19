@@ -1,4 +1,4 @@
-import { Mail, Phone, MapPin, Clock, MessageSquare } from "lucide-react";
+import { Mail, Phone, Clock, MessageSquare } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { MainLayout } from "@/components/layout/main-layout";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -16,8 +16,8 @@ const contactInfo = [
     icon: Phone,
     title: "Call Us",
     description: "Mon-Fri 9am-5pm EST",
-    value: "(555) 123-4567",
-    href: "tel:+15551234567",
+    value: "(256) 502-0114",
+    href: "tel:+12565020114",
   },
   {
     icon: MessageSquare,
@@ -135,21 +135,6 @@ export default function ContactPage() {
                 </div>
               </Card>
 
-              <Card className="p-6 bg-muted/50">
-                <div className="flex items-start gap-4">
-                  <div className="p-2 rounded-lg bg-gold/10">
-                    <MapPin className="h-5 w-5 text-gold-dark dark:text-gold" />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold mb-1">Mailing Address</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Goal Achievers Summit<br />
-                      [Address Placeholder]<br />
-                      [City, State ZIP]
-                    </p>
-                  </div>
-                </div>
-              </Card>
             </div>
           </div>
         </div>
