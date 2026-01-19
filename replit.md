@@ -78,6 +78,7 @@ shared/           # Shared code between client/server
 - **/admin/events** - Create, edit, publish events with speaker/vendor counts
 - **/admin/users** - View all users, filter by role, create new portal users directly (speakers/exhibitors/vendors/partners/admins)
 - **/admin/speakers** - Manage speakers, toggle public visibility, view allocations/attributions
+- **/admin/speakers/:id** - Speaker detail with event assignment management (add/remove speakers from events)
 - **/admin/tickets** - View all ticket purchases with speaker code attribution
 - **/admin/assets** - Upload/manage logos, videos, documents (placeholder for object storage)
 - **/admin/reports** - Event performance metrics, speaker performance rankings
