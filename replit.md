@@ -76,7 +76,7 @@ shared/           # Shared code between client/server
 - **/admin** - Overview with stats cards and quick actions
 - **/admin/applications** - Review speaker/exhibitor/vendor/partner applications
 - **/admin/events** - Create, edit, publish events with speaker/vendor counts
-- **/admin/users** - View all users, filter by role (admin, speaker, exhibitor, vendor, partner, attendee)
+- **/admin/users** - View all users, filter by role, create new portal users directly (speakers/exhibitors/vendors/partners/admins)
 - **/admin/speakers** - Manage speakers, toggle public visibility, view allocations/attributions
 - **/admin/tickets** - View all ticket purchases with speaker code attribution
 - **/admin/assets** - Upload/manage logos, videos, documents (placeholder for object storage)
