@@ -2566,6 +2566,306 @@ export async function registerRoutes(
     }
   });
 
+  // ============================================
+  // CSV EXPORT ENDPOINTS
+  // ============================================
+
+  // Helper function to escape CSV values
+  function escapeCsvValue(value: string | null | undefined): string {
+    if (value === null || value === undefined) return "";
+    const str = String(value);
+    if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  // Export Speakers as CSV
+  app.get("/api/admin/export/speakers", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const speakers = await storage.getAllSpeakers();
+      const speakerCodeAllocations = await storage.getAllSpeakerCodeAllocations();
+      const purchases = await storage.getPurchases();
+      const events = await storage.getEvents();
+      const eventSpeakers = await storage.getEventSpeakers();
+
+      // Build speaker data with allocations and attributions
+      const speakerData = await Promise.all(speakers.map(async (speaker) => {
+        const user = await storage.getUser(speaker.userId);
+        const allocations = speakerCodeAllocations.filter((a: any) => a.speakerId === speaker.id);
+        const totalAllocations = allocations.reduce((sum: number, a: any) => sum + (a.totalAllocation || 0), 0);
+        const usedAllocations = allocations.reduce((sum: number, a: any) => sum + (a.usedAllocation || 0), 0);
+        
+        const speakerCodeLower = speaker.speakerCode?.toLowerCase() || '';
+        const attributions = speakerCodeLower ? purchases.filter(p => 
+          p.speakerCode?.toLowerCase() === speakerCodeLower && 
+          p.status === 'confirmed'
+        ) : [];
+        const totalAttributions = attributions.reduce((sum, p) => sum + p.quantity, 0);
+        
+        const speakerEvents = eventSpeakers.filter(es => es.speakerId === speaker.id);
+        const eventNames = speakerEvents
+          .map(es => events.find(e => e.id === es.eventId)?.city)
+          .filter(Boolean)
+          .join("; ");
+
+        return {
+          firstName: user?.firstName || "",
+          lastName: user?.lastName || "",
+          email: user?.email || "",
+          company: user?.company || "",
+          speakerCode: speaker.speakerCode,
+          presentationTitle: speaker.presentationTitle || "",
+          isActive: speaker.isActive ? "Yes" : "No",
+          eventCount: speakerEvents.length,
+          events: eventNames,
+          totalAllocations,
+          usedAllocations,
+          totalAttributions,
+          createdAt: speaker.createdAt ? new Date(speaker.createdAt).toISOString().split('T')[0] : ""
+        };
+      }));
+
+      // Build CSV
+      const headers = ["First Name", "Last Name", "Email", "Company", "Speaker Code", "Presentation Title", "Active", "Events Count", "Events", "Total Allocations", "Used Allocations", "Total Attributions", "Created"];
+      const rows = speakerData.map(s => [
+        escapeCsvValue(s.firstName),
+        escapeCsvValue(s.lastName),
+        escapeCsvValue(s.email),
+        escapeCsvValue(s.company),
+        escapeCsvValue(s.speakerCode),
+        escapeCsvValue(s.presentationTitle),
+        escapeCsvValue(s.isActive),
+        String(s.eventCount),
+        escapeCsvValue(s.events),
+        String(s.totalAllocations),
+        String(s.usedAllocations),
+        String(s.totalAttributions),
+        escapeCsvValue(s.createdAt)
+      ].join(","));
+
+      const csv = [headers.join(","), ...rows].join("\n");
+
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="speakers_${new Date().toISOString().split('T')[0]}.csv"`);
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting speakers:", error);
+      res.status(500).json({ error: "Failed to export speakers" });
+    }
+  });
+
+  // Export Tickets/Purchases as CSV
+  app.get("/api/admin/export/tickets", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const purchases = await storage.getPurchases();
+      const events = await storage.getEvents();
+
+      const ticketData = purchases.map(purchase => {
+        const event = events.find(e => e.id === purchase.eventId);
+        return {
+          buyerName: purchase.buyerName,
+          buyerEmail: purchase.buyerEmail,
+          eventCity: event?.city || "",
+          eventState: event?.state || "",
+          ticketTier: purchase.ticketTier,
+          quantity: purchase.quantity,
+          totalAmount: purchase.totalAmount,
+          speakerCode: purchase.speakerCode || "",
+          status: purchase.status,
+          isIncludedTicket: purchase.isIncludedTicket ? "Yes" : "No",
+          createdAt: purchase.createdAt ? new Date(purchase.createdAt).toISOString().split('T')[0] : ""
+        };
+      });
+
+      const headers = ["Buyer Name", "Email", "Event City", "Event State", "Ticket Tier", "Quantity", "Total Amount", "Speaker Code", "Status", "Included Ticket", "Purchase Date"];
+      const rows = ticketData.map(t => [
+        escapeCsvValue(t.buyerName),
+        escapeCsvValue(t.buyerEmail),
+        escapeCsvValue(t.eventCity),
+        escapeCsvValue(t.eventState),
+        escapeCsvValue(t.ticketTier),
+        String(t.quantity),
+        escapeCsvValue(t.totalAmount),
+        escapeCsvValue(t.speakerCode),
+        escapeCsvValue(t.status),
+        escapeCsvValue(t.isIncludedTicket),
+        escapeCsvValue(t.createdAt)
+      ].join(","));
+
+      const csv = [headers.join(","), ...rows].join("\n");
+
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="tickets_${new Date().toISOString().split('T')[0]}.csv"`);
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting tickets:", error);
+      res.status(500).json({ error: "Failed to export tickets" });
+    }
+  });
+
+  // Export Applications as CSV (Vendors/Exhibitors/Sponsors/Speakers)
+  app.get("/api/admin/export/applications", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const { type } = req.query;
+      let applications = await storage.getApplications();
+      
+      if (type && typeof type === 'string' && type !== 'all') {
+        applications = applications.filter(app => app.applicationType === type);
+      }
+
+      const appData = applications.map(app => ({
+        applicationType: app.applicationType,
+        firstName: app.firstName,
+        lastName: app.lastName,
+        email: app.email,
+        phone: app.phone || "",
+        company: app.company || "",
+        title: app.title || "",
+        website: app.website || "",
+        bio: app.bio || "",
+        selectedEvents: app.selectedEvents || "",
+        status: app.status,
+        createdAt: app.createdAt ? new Date(app.createdAt).toISOString().split('T')[0] : ""
+      }));
+
+      const headers = ["Type", "First Name", "Last Name", "Email", "Phone", "Company", "Title", "Website", "Bio", "Selected Events", "Status", "Applied Date"];
+      const rows = appData.map(a => [
+        escapeCsvValue(a.applicationType),
+        escapeCsvValue(a.firstName),
+        escapeCsvValue(a.lastName),
+        escapeCsvValue(a.email),
+        escapeCsvValue(a.phone),
+        escapeCsvValue(a.company),
+        escapeCsvValue(a.title),
+        escapeCsvValue(a.website),
+        escapeCsvValue(a.bio),
+        escapeCsvValue(a.selectedEvents),
+        escapeCsvValue(a.status),
+        escapeCsvValue(a.createdAt)
+      ].join(","));
+
+      const csv = [headers.join(","), ...rows].join("\n");
+      const filename = type && type !== 'all' ? `${type}s_${new Date().toISOString().split('T')[0]}.csv` : `applications_${new Date().toISOString().split('T')[0]}.csv`;
+
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting applications:", error);
+      res.status(500).json({ error: "Failed to export applications" });
+    }
+  });
+
+  // Export Event Performance Report as CSV
+  app.get("/api/admin/export/events-report", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const events = await storage.getEvents();
+      const purchases = await storage.getPurchases();
+      const eventSpeakers = await storage.getEventSpeakers();
+
+      const eventData = events.map(event => {
+        const eventPurchases = purchases.filter(p => p.eventId === event.id && p.status === 'confirmed');
+        const ticketCount = eventPurchases.reduce((sum, p) => sum + p.quantity, 0);
+        const revenue = eventPurchases.reduce((sum, p) => sum + parseFloat(p.totalAmount), 0);
+        const speakerCount = eventSpeakers.filter(es => es.eventId === event.id).length;
+
+        return {
+          name: event.name,
+          city: event.city,
+          state: event.state,
+          eventType: event.eventType,
+          startDate: event.startDate ? new Date(event.startDate).toISOString().split('T')[0] : "",
+          ticketCount,
+          revenue: revenue.toFixed(2),
+          speakerCount,
+          isPublished: event.isPublished ? "Yes" : "No"
+        };
+      });
+
+      const headers = ["Event Name", "City", "State", "Event Type", "Date", "Tickets Sold", "Revenue", "Speaker Count", "Published"];
+      const rows = eventData.map(e => [
+        escapeCsvValue(e.name),
+        escapeCsvValue(e.city),
+        escapeCsvValue(e.state),
+        escapeCsvValue(e.eventType),
+        escapeCsvValue(e.startDate),
+        String(e.ticketCount),
+        escapeCsvValue(e.revenue),
+        String(e.speakerCount),
+        escapeCsvValue(e.isPublished)
+      ].join(","));
+
+      const csv = [headers.join(","), ...rows].join("\n");
+
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="event_performance_${new Date().toISOString().split('T')[0]}.csv"`);
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting event report:", error);
+      res.status(500).json({ error: "Failed to export event report" });
+    }
+  });
+
+  // Export Speaker Performance Report as CSV
+  app.get("/api/admin/export/speakers-report", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const speakers = await storage.getAllSpeakers();
+      const speakerCodeAllocations = await storage.getAllSpeakerCodeAllocations();
+      const purchases = await storage.getPurchases();
+
+      const speakerData = await Promise.all(speakers.map(async (speaker) => {
+        const user = await storage.getUser(speaker.userId);
+        const allocations = speakerCodeAllocations.filter((a: any) => a.speakerId === speaker.id);
+        const totalAllocations = allocations.reduce((sum: number, a: any) => sum + (a.totalAllocation || 0), 0);
+        const usedAllocations = allocations.reduce((sum: number, a: any) => sum + (a.usedAllocation || 0), 0);
+        
+        const speakerCodeLower = speaker.speakerCode?.toLowerCase() || '';
+        const attributions = speakerCodeLower ? purchases.filter(p => 
+          p.speakerCode?.toLowerCase() === speakerCodeLower && 
+          p.status === 'confirmed'
+        ) : [];
+        const totalAttributions = attributions.reduce((sum, p) => sum + p.quantity, 0);
+        const revenue = attributions.reduce((sum, p) => sum + parseFloat(p.totalAmount), 0);
+
+        return {
+          firstName: user?.firstName || "",
+          lastName: user?.lastName || "",
+          speakerCode: speaker.speakerCode,
+          totalAllocations,
+          usedAllocations,
+          allocationsRemaining: totalAllocations - usedAllocations,
+          totalAttributions,
+          revenue: revenue.toFixed(2)
+        };
+      }));
+
+      // Sort by total attributions descending
+      speakerData.sort((a, b) => b.totalAttributions - a.totalAttributions);
+
+      const headers = ["First Name", "Last Name", "Speaker Code", "Total Allocations", "Used Allocations", "Remaining", "Ticket Attributions", "Revenue Generated"];
+      const rows = speakerData.map(s => [
+        escapeCsvValue(s.firstName),
+        escapeCsvValue(s.lastName),
+        escapeCsvValue(s.speakerCode),
+        String(s.totalAllocations),
+        String(s.usedAllocations),
+        String(s.allocationsRemaining),
+        String(s.totalAttributions),
+        escapeCsvValue(s.revenue)
+      ].join(","));
+
+      const csv = [headers.join(","), ...rows].join("\n");
+
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="speaker_performance_${new Date().toISOString().split('T')[0]}.csv"`);
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting speaker report:", error);
+      res.status(500).json({ error: "Failed to export speaker report" });
+    }
+  });
+
   app.post("/api/stripe/confirm-payment", async (req: Request, res: Response) => {
     try {
       const { sessionId } = req.body;

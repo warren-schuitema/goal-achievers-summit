@@ -21,8 +21,10 @@ import {
   TrendingUp,
   Users,
   MapPin,
-  Award
+  Award,
+  Download
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface EventStats {
   id: string;
@@ -95,13 +97,33 @@ export default function AdminReportsPage() {
     );
   }
 
+  const handleDownloadEventsReport = () => {
+    window.open('/api/admin/export/events-report', '_blank');
+  };
+
+  const handleDownloadSpeakersReport = () => {
+    window.open('/api/admin/export/speakers-report', '_blank');
+  };
+
   return (
     <div className="p-6 md:p-8 space-y-8">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold font-display">Reports & Analytics</h1>
-        <p className="text-muted-foreground">
-          View performance metrics for events and speakers.
-        </p>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-bold font-display">Reports & Analytics</h1>
+          <p className="text-muted-foreground">
+            View performance metrics for events and speakers.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={handleDownloadEventsReport} variant="outline" data-testid="button-download-events-report">
+            <Download className="h-4 w-4 mr-2" />
+            Events CSV
+          </Button>
+          <Button onClick={handleDownloadSpeakersReport} variant="outline" data-testid="button-download-speakers-report">
+            <Download className="h-4 w-4 mr-2" />
+            Speakers CSV
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

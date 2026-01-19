@@ -31,7 +31,8 @@ import {
   Ticket,
   Calendar,
   Code,
-  User
+  User,
+  Download
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -128,13 +129,23 @@ export default function AdminSpeakersPage() {
     );
   }
 
+  const handleDownloadCSV = () => {
+    window.open('/api/admin/export/speakers', '_blank');
+  };
+
   return (
     <div className="p-6 md:p-8 space-y-8">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold font-display">Speaker Management</h1>
-        <p className="text-muted-foreground">
-          Manage speakers, their visibility on the public website, and track allocations.
-        </p>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-bold font-display">Speaker Management</h1>
+          <p className="text-muted-foreground">
+            Manage speakers, their visibility on the public website, and track allocations.
+          </p>
+        </div>
+        <Button onClick={handleDownloadCSV} variant="outline" data-testid="button-download-speakers-csv">
+          <Download className="h-4 w-4 mr-2" />
+          Export CSV
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

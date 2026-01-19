@@ -97,6 +97,7 @@ export interface IStorage {
   getOrCreateSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation>;
   incrementSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation>;
   getSpeakerCodeAllocationBySpeakerCode(speakerCode: string, eventType: 'regional' | 'main'): Promise<{ speaker: Speaker; allocation: SpeakerCodeAllocation } | undefined>;
+  getAllSpeakerCodeAllocations(): Promise<SpeakerCodeAllocation[]>;
   
   // Stripe product/price lookup from synced stripe schema
   getStripePriceId(eventSlug: string, pricingTier: string): Promise<string | undefined>;
@@ -572,6 +573,10 @@ export class DatabaseStorage implements IStorage {
     // Get or create the allocation for this speaker and event type
     const allocation = await this.getOrCreateSpeakerCodeAllocation(speaker.id, eventType);
     return { speaker, allocation };
+  }
+
+  async getAllSpeakerCodeAllocations(): Promise<SpeakerCodeAllocation[]> {
+    return await db.select().from(speakerCodeAllocations);
   }
 
   // Look up Stripe price ID from synced stripe.prices table

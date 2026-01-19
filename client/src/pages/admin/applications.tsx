@@ -29,7 +29,8 @@ import {
   X,
   ChevronRight,
   ExternalLink,
-  Calendar
+  Calendar,
+  Download
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -211,13 +212,26 @@ export default function AdminApplicationsPage() {
     );
   }
 
+  const handleDownloadCSV = () => {
+    const url = typeFilter === 'all' 
+      ? '/api/admin/export/applications' 
+      : `/api/admin/export/applications?type=${typeFilter}`;
+    window.open(url, '_blank');
+  };
+
   return (
     <div className="p-6 md:p-8 space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-bold font-display">Applications Management</h1>
-        <p className="text-muted-foreground">
-          Review and manage speaker, exhibitor, vendor, and partner applications.
-        </p>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-bold font-display">Applications Management</h1>
+          <p className="text-muted-foreground">
+            Review and manage speaker, exhibitor, vendor, and partner applications.
+          </p>
+        </div>
+        <Button onClick={handleDownloadCSV} variant="outline" data-testid="button-download-applications-csv">
+          <Download className="h-4 w-4 mr-2" />
+          Export {typeFilter === 'all' ? 'All' : typeFilter.charAt(0).toUpperCase() + typeFilter.slice(1) + 's'} CSV
+        </Button>
       </div>
 
       <div className="flex flex-col md:flex-row gap-4">
