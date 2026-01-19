@@ -53,7 +53,11 @@ import {
   Code,
   Building,
   Mail,
-  User
+  User,
+  Plus,
+  X,
+  MapPin,
+  Loader2
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -130,6 +134,8 @@ export default function SpeakerDetailPage() {
   });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [eventDialogOpen, setEventDialogOpen] = useState(false);
+  const [selectedEventId, setSelectedEventId] = useState<string>("");
 
   const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
     queryKey: ['/api/auth/me'],
@@ -197,6 +203,59 @@ export default function SpeakerDetailPage() {
       });
     },
   });
+
+  // Fetch all events for assignment dropdown
+  const { data: allEvents } = useQuery<EventInfo[]>({
+    queryKey: ['/api/admin/events'],
+    enabled: !!profile?.user && profile.user.role === 'admin',
+  });
+
+  const addEventMutation = useMutation({
+    mutationFn: async ({ speakerId, eventId }: { speakerId: string; eventId: string }) => {
+      return apiRequest("POST", `/api/admin/speakers/${speakerId}/events`, { eventId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers', params?.id] });
+      setEventDialogOpen(false);
+      setSelectedEventId("");
+      toast({
+        title: "Event assigned",
+        description: "Speaker has been assigned to the event.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to assign speaker to event.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const removeEventMutation = useMutation({
+    mutationFn: async ({ speakerId, eventId }: { speakerId: string; eventId: string }) => {
+      return apiRequest("DELETE", `/api/admin/speakers/${speakerId}/events/${eventId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers', params?.id] });
+      toast({
+        title: "Event removed",
+        description: "Speaker has been removed from the event.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to remove speaker from event.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Filter out events the speaker is already assigned to
+  const availableEvents = allEvents?.filter(
+    event => !speaker?.events?.some(e => e.id === event.id)
+  ) || [];
 
   const handleUpload = async () => {
     if (!selectedFile || !uploadData.name) {
@@ -592,15 +651,79 @@ export default function SpeakerDetailPage() {
             </CardContent>
           </Card>
 
-          {speaker.events && speaker.events.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Assigned Events</CardTitle>
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+              <div>
+                <CardTitle>Event Assignments</CardTitle>
                 <CardDescription>
-                  Events where this speaker is scheduled to present
+                  Manage which events this speaker will present at
                 </CardDescription>
-              </CardHeader>
-              <CardContent>
+              </div>
+              <Dialog open={eventDialogOpen} onOpenChange={setEventDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button className="gap-2" data-testid="button-add-event">
+                    <Plus className="h-4 w-4" />
+                    Add Event
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Assign Speaker to Event</DialogTitle>
+                    <DialogDescription>
+                      Select an event to assign {speaker.user?.firstName} {speaker.user?.lastName} as a speaker
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div>
+                      <Label htmlFor="event-select">Select Event</Label>
+                      <Select
+                        value={selectedEventId}
+                        onValueChange={setSelectedEventId}
+                      >
+                        <SelectTrigger data-testid="select-event">
+                          <SelectValue placeholder="Choose an event" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableEvents.length === 0 ? (
+                            <SelectItem value="none" disabled>No available events</SelectItem>
+                          ) : (
+                            availableEvents.map((event) => (
+                              <SelectItem key={event.id} value={event.id}>
+                                {event.name} - {event.city}, {event.state}
+                              </SelectItem>
+                            ))
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setEventDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button 
+                      onClick={() => addEventMutation.mutate({ 
+                        speakerId: speaker.id, 
+                        eventId: selectedEventId 
+                      })}
+                      disabled={!selectedEventId || addEventMutation.isPending}
+                      data-testid="button-confirm-add-event"
+                    >
+                      {addEventMutation.isPending ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Assigning...
+                        </>
+                      ) : (
+                        "Assign to Event"
+                      )}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </CardHeader>
+            <CardContent>
+              {speaker.events && speaker.events.length > 0 ? (
                 <div className="space-y-3">
                   {speaker.events.map((event) => (
                     <div 
@@ -608,22 +731,45 @@ export default function SpeakerDetailPage() {
                       className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
                       data-testid={`event-assignment-${event.id}`}
                     >
-                      <div>
-                        <p className="font-medium">{event.name}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {event.city}, {event.state} • {format(new Date(event.startDate), "MMM d, yyyy")}
-                        </p>
+                      <div className="flex items-center gap-3">
+                        <div className="h-10 w-10 rounded-lg bg-gold/10 flex items-center justify-center">
+                          <MapPin className="h-5 w-5 text-gold-dark" />
+                        </div>
+                        <div>
+                          <p className="font-medium">{event.name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {event.city}, {event.state} • {format(new Date(event.startDate), "MMM d, yyyy")}
+                          </p>
+                        </div>
                       </div>
-                      <Badge variant="secondary">
-                        <Calendar className="h-3 w-3 mr-1" />
-                        Assigned
-                      </Badge>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeEventMutation.mutate({ 
+                          speakerId: speaker.id, 
+                          eventId: event.id 
+                        })}
+                        disabled={removeEventMutation.isPending}
+                        data-testid={`button-remove-event-${event.id}`}
+                      >
+                        {removeEventMutation.isPending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <X className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                        )}
+                      </Button>
                     </div>
                   ))}
                 </div>
-              </CardContent>
-            </Card>
-          )}
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Calendar className="h-12 w-12 mx-auto mb-4" />
+                  <p>No events assigned yet.</p>
+                  <p className="text-sm">Click "Add Event" to assign this speaker to events.</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {speaker.user?.bio && (
             <Card>
