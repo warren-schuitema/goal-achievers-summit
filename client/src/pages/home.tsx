@@ -52,10 +52,17 @@ const features = [
 const testimonials = [
   {
     id: "1",
-    quote: "This Summit changed my perspective on goal setting. I left with a clear action plan and the motivation to pursue my dreams with renewed purpose.",
-    name: "Sarah Mitchell",
-    title: "Entrepreneur",
-    company: "Mitchell Consulting",
+    quote: "Learnt a lot. Met some outstanding people. Built out my network. Came back with some ideas to fire up 2026!!",
+    name: "Dr. Deepak Bhootra",
+    title: "2025 Summit Speaker",
+    company: "",
+  },
+  {
+    id: "2",
+    quote: "It was such an honor and my pleasure to be involved in the very 1st Goal Achievers Summit! I was humbled to be asked to serve as the closing speaker, and I look forward to a Freakin Awesome event in 2026!",
+    name: "CHRISTOPH merrill",
+    title: "Chief Habit Freak @ Habit Freak | Motivational Speaker",
+    company: "2025 Closing Keynote Speaker",
   },
 ];
 
