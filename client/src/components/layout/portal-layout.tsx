@@ -45,11 +45,13 @@ export function PortalLayout({ children, title, navItems, user }: PortalLayoutPr
 
   const logoutMutation = useMutation({
     mutationFn: async () => {
-      await apiRequest("POST", "/api/logout");
+      await apiRequest("POST", "/api/auth/logout");
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
-      setLocation("/login");
+    onSuccess: async () => {
+      // Clear the auth cache completely so UI updates immediately
+      queryClient.setQueryData(["/api/auth/me"], null);
+      await queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+      setLocation("/");
     },
   });
 
