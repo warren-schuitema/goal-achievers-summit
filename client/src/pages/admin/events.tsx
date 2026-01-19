@@ -102,6 +102,7 @@ export default function AdminEventsPage() {
   const [selectedEvent, setSelectedEvent] = useState<EventWithDetails | null>(null);
   const [showDetailDialog, setShowDetailDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [editTab, setEditTab] = useState("details");
   const [editForm, setEditForm] = useState({
     venue: "",
@@ -110,6 +111,23 @@ export default function AdminEventsPage() {
     earlyBirdPrice: "",
     standardPrice: "",
     specialPrice: "",
+  });
+  const [createForm, setCreateForm] = useState({
+    name: "",
+    city: "",
+    state: "",
+    venue: "",
+    description: "",
+    eventType: "regional" as "regional" | "main",
+    startDate: "",
+    endDate: "",
+    founderPrice: "297",
+    earlyBirdPrice: "397",
+    standardPrice: "497",
+    specialPrice: "",
+    hotelLink: "",
+    expectedAttendance: "300",
+    isPublished: false,
   });
   const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>("");
 
@@ -218,6 +236,88 @@ export default function AdminEventsPage() {
     },
   });
 
+  const createEventMutation = useMutation({
+    mutationFn: async (data: typeof createForm) => {
+      const baseSlug = data.city.toLowerCase().replace(/\s+/g, '-') + '-2026';
+      const uniqueSuffix = Date.now().toString(36);
+      const slug = events?.some(e => e.slug === baseSlug) ? `${baseSlug}-${uniqueSuffix}` : baseSlug;
+      const eventData = {
+        name: data.name || `Goal Achievers Summit ${data.city} 2026`,
+        slug,
+        city: data.city,
+        state: data.state,
+        venue: data.venue || null,
+        description: data.description || null,
+        eventType: data.eventType,
+        startDate: new Date(data.startDate).toISOString(),
+        endDate: new Date(data.endDate || data.startDate).toISOString(),
+        founderPrice: data.founderPrice,
+        earlyBirdPrice: data.earlyBirdPrice,
+        standardPrice: data.standardPrice,
+        specialPrice: data.specialPrice || null,
+        hotelLink: data.hotelLink || null,
+        expectedAttendance: parseInt(data.expectedAttendance) || 300,
+        isPublished: data.isPublished,
+      };
+      const res = await apiRequest('POST', '/api/admin/events', eventData);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/events-with-details'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/events'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/events'] });
+      setShowCreateDialog(false);
+      setCreateForm({
+        name: "",
+        city: "",
+        state: "",
+        venue: "",
+        description: "",
+        eventType: "regional",
+        startDate: "",
+        endDate: "",
+        founderPrice: "297",
+        earlyBirdPrice: "397",
+        standardPrice: "497",
+        specialPrice: "",
+        hotelLink: "",
+        expectedAttendance: "300",
+        isPublished: false,
+      });
+      toast({
+        title: "Event Created",
+        description: "The new event has been created successfully.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCreateEvent = () => {
+    if (!createForm.city || !createForm.state || !createForm.startDate) {
+      toast({
+        title: "Missing Required Fields",
+        description: "Please fill in city, state, and start date.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (createForm.endDate && createForm.endDate < createForm.startDate) {
+      toast({
+        title: "Invalid Date Range",
+        description: "End date cannot be before start date.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createEventMutation.mutate(createForm);
+  };
+
   // Filter speakers not already assigned to this event
   const availableSpeakers = allSpeakers?.filter(
     speaker => !eventSpeakers?.some(es => es.speakerId === speaker.id)
@@ -289,9 +389,9 @@ export default function AdminEventsPage() {
             Manage the 2026 Goal Achievers Summit events and tour schedule.
           </p>
         </div>
-        <Button data-testid="button-seed-events">
+        <Button onClick={() => setShowCreateDialog(true)} data-testid="button-create-event">
           <Plus className="h-4 w-4 mr-2" />
-          Seed 2026 Events
+          Event
         </Button>
       </div>
 
@@ -710,6 +810,246 @@ export default function AdminEventsPage() {
               </div>
             </TabsContent>
           </Tabs>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Event Dialog */}
+      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5" />
+              Create New Event
+            </DialogTitle>
+            <DialogDescription>
+              Add a new event to the Goal Achievers Summit tour.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="create-name">Event Name (optional)</Label>
+                <Input
+                  id="create-name"
+                  placeholder="Goal Achievers Summit [City] 2026"
+                  value={createForm.name}
+                  onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                  data-testid="input-create-name"
+                />
+                <p className="text-xs text-muted-foreground">Leave blank to auto-generate from city</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="create-event-type">Event Type</Label>
+                <Select
+                  value={createForm.eventType}
+                  onValueChange={(value: "regional" | "main") => setCreateForm({ ...createForm, eventType: value })}
+                >
+                  <SelectTrigger id="create-event-type" data-testid="select-event-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="regional">Regional Summit</SelectItem>
+                    <SelectItem value="main">Main Event</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="create-city">City *</Label>
+                <Input
+                  id="create-city"
+                  placeholder="e.g., Denver"
+                  value={createForm.city}
+                  onChange={(e) => setCreateForm({ ...createForm, city: e.target.value })}
+                  data-testid="input-create-city"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="create-state">State *</Label>
+                <Input
+                  id="create-state"
+                  placeholder="e.g., CO"
+                  value={createForm.state}
+                  onChange={(e) => setCreateForm({ ...createForm, state: e.target.value })}
+                  data-testid="input-create-state"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="create-venue">Venue</Label>
+              <Input
+                id="create-venue"
+                placeholder="Enter venue name"
+                value={createForm.venue}
+                onChange={(e) => setCreateForm({ ...createForm, venue: e.target.value })}
+                data-testid="input-create-venue"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="create-start-date">Start Date *</Label>
+                <Input
+                  id="create-start-date"
+                  type="date"
+                  value={createForm.startDate}
+                  onChange={(e) => setCreateForm({ ...createForm, startDate: e.target.value })}
+                  data-testid="input-create-start-date"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="create-end-date">End Date</Label>
+                <Input
+                  id="create-end-date"
+                  type="date"
+                  value={createForm.endDate}
+                  onChange={(e) => setCreateForm({ ...createForm, endDate: e.target.value })}
+                  data-testid="input-create-end-date"
+                />
+                <p className="text-xs text-muted-foreground">Leave blank if single-day event</p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="create-description">Description</Label>
+              <Textarea
+                id="create-description"
+                placeholder="Event description..."
+                value={createForm.description}
+                onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+                rows={3}
+                data-testid="input-create-description"
+              />
+            </div>
+
+            <div className="space-y-4">
+              <h3 className="font-semibold">Pricing</h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="create-founder-price">Founder's Rate</Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                    <Input
+                      id="create-founder-price"
+                      type="number"
+                      step="0.01"
+                      className="pl-7"
+                      value={createForm.founderPrice}
+                      onChange={(e) => setCreateForm({ ...createForm, founderPrice: e.target.value })}
+                      data-testid="input-create-founder-price"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="create-early-bird-price">Early Bird</Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                    <Input
+                      id="create-early-bird-price"
+                      type="number"
+                      step="0.01"
+                      className="pl-7"
+                      value={createForm.earlyBirdPrice}
+                      onChange={(e) => setCreateForm({ ...createForm, earlyBirdPrice: e.target.value })}
+                      data-testid="input-create-early-bird-price"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="create-standard-price">Standard</Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                    <Input
+                      id="create-standard-price"
+                      type="number"
+                      step="0.01"
+                      className="pl-7"
+                      value={createForm.standardPrice}
+                      onChange={(e) => setCreateForm({ ...createForm, standardPrice: e.target.value })}
+                      data-testid="input-create-standard-price"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="create-special-price">Special Price</Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                    <Input
+                      id="create-special-price"
+                      type="number"
+                      step="0.01"
+                      className="pl-7"
+                      placeholder="Optional"
+                      value={createForm.specialPrice}
+                      onChange={(e) => setCreateForm({ ...createForm, specialPrice: e.target.value })}
+                      data-testid="input-create-special-price"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="create-hotel-link">Hotel Link</Label>
+                <Input
+                  id="create-hotel-link"
+                  type="url"
+                  placeholder="https://..."
+                  value={createForm.hotelLink}
+                  onChange={(e) => setCreateForm({ ...createForm, hotelLink: e.target.value })}
+                  data-testid="input-create-hotel-link"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="create-attendance">Expected Attendance</Label>
+                <Input
+                  id="create-attendance"
+                  type="number"
+                  value={createForm.expectedAttendance}
+                  onChange={(e) => setCreateForm({ ...createForm, expectedAttendance: e.target.value })}
+                  data-testid="input-create-attendance"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Switch
+                id="create-published"
+                checked={createForm.isPublished}
+                onCheckedChange={(checked) => setCreateForm({ ...createForm, isPublished: checked })}
+                data-testid="switch-create-published"
+              />
+              <Label htmlFor="create-published">Publish immediately</Label>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 mt-6">
+            <Button variant="outline" onClick={() => setShowCreateDialog(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleCreateEvent}
+              disabled={createEventMutation.isPending}
+              data-testid="button-submit-create-event"
+            >
+              {createEventMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Creating...
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4 mr-2" />
+                  Create Event
+                </>
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

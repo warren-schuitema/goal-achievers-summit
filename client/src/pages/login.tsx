@@ -67,7 +67,7 @@ export default function LoginPage() {
       } else if (data.user?.role === "speaker") {
         setLocation("/speaker-hub");
       } else {
-        setLocation("/portal");
+        setLocation("/my-applications");
       }
     },
     onError: (error: any) => {
