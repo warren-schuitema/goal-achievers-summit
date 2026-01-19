@@ -270,6 +270,21 @@ export const invitationTokensRelations = relations(invitationTokens, ({ one }) =
 }));
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
+
+// Schema for admin creating users directly (without password - will be auto-generated)
+export const adminCreateUserSchema = z.object({
+  firstName: z.string().min(1, "First name is required").max(100),
+  lastName: z.string().min(1, "Last name is required").max(100),
+  email: z.string().email("Valid email is required"),
+  phone: z.string().optional().nullable(),
+  company: z.string().optional().nullable(),
+  title: z.string().optional().nullable(),
+  role: z.enum(["speaker", "exhibitor", "vendor", "partner", "admin"], {
+    errorMap: () => ({ message: "Role must be speaker, exhibitor, vendor, partner, or admin" }),
+  }),
+});
+export type AdminCreateUser = z.infer<typeof adminCreateUserSchema>;
+
 export const insertEventSchema = createInsertSchema(events).omit({ id: true, createdAt: true });
 export const insertSpeakerSchema = createInsertSchema(speakers).omit({ id: true, createdAt: true });
 export const insertEventSpeakerSchema = createInsertSchema(eventSpeakers).omit({ id: true });

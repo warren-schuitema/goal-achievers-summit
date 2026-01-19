@@ -432,3 +432,111 @@ export async function sendAdminWelcomeEmail(data: AdminWelcomeData): Promise<boo
     return false;
   }
 }
+
+// Send welcome email when admin manually creates a portal user
+export async function sendPortalWelcomeEmail(data: {
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  temporaryPassword: string;
+  baseUrl: string;
+}): Promise<boolean> {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.log("Email sending skipped - no API key configured");
+      return false;
+    }
+
+    const roleLabel = typeLabels[data.role] || data.role.charAt(0).toUpperCase() + data.role.slice(1);
+    const loginUrl = `${data.baseUrl}/login`;
+
+    const emailHtml = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background: linear-gradient(135deg, #D4AF37 0%, #B8860B 100%); padding: 30px; text-align: center;">
+          <h1 style="color: white; margin: 0;">Welcome to Goal Achievers Summit!</h1>
+          <p style="color: rgba(255,255,255,0.9); margin: 10px 0 0 0;">Your ${roleLabel} Account Has Been Created</p>
+        </div>
+        
+        <div style="padding: 30px; background: #f9f9f9;">
+          <p style="font-size: 16px; color: #333;">Dear ${data.firstName},</p>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            Great news! You have been added as a <strong>${roleLabel}</strong> for the Goal Achievers Summit 2026. 
+            Your account has been created and is ready to use.
+          </p>
+          
+          <div style="background: white; padding: 25px; border-radius: 8px; margin: 25px 0; border: 2px solid #D4AF37;">
+            <h3 style="color: #333; margin: 0 0 15px 0; text-align: center;">Your Login Credentials</h3>
+            <table style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="padding: 10px; font-weight: bold; width: 120px; color: #666;">Email:</td>
+                <td style="padding: 10px; font-family: monospace; background: #f5f5f5; border-radius: 4px;">${data.email}</td>
+              </tr>
+              <tr>
+                <td style="padding: 10px; font-weight: bold; color: #666;">Password:</td>
+                <td style="padding: 10px; font-family: monospace; background: #f5f5f5; border-radius: 4px;">${data.temporaryPassword}</td>
+              </tr>
+            </table>
+          </div>
+          
+          <div style="text-align: center; margin: 25px 0;">
+            <a href="${loginUrl}" style="display: inline-block; background: #D4AF37; color: white; padding: 14px 40px; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">
+              Log In to Your Portal
+            </a>
+          </div>
+          
+          <div style="background: #fff3cd; padding: 15px; border-radius: 8px; margin: 25px 0; border-left: 4px solid #ffc107;">
+            <p style="color: #856404; margin: 0; font-weight: bold;">Important Security Note</p>
+            <p style="color: #856404; margin: 10px 0 0 0; line-height: 1.5;">
+              You will be required to change your password when you first log in. Please choose a strong, unique password.
+            </p>
+          </div>
+          
+          <p style="font-size: 14px; color: #666; margin-top: 20px;">
+            If you have any questions, please contact us at 
+            <a href="mailto:info@goalachieverssummit.com" style="color: #D4AF37;">info@goalachieverssummit.com</a>.
+          </p>
+          
+          <p style="font-size: 16px; color: #333; margin-top: 30px;">
+            We're excited to have you on board!
+          </p>
+          
+          <p style="font-size: 16px; color: #333;">
+            Warm regards,<br>
+            <strong>The Goal Achievers Summit Team</strong>
+          </p>
+        </div>
+        
+        <div style="background: #333; color: #999; padding: 20px; text-align: center; font-size: 12px;">
+          <p style="margin: 0;">Goal Achievers Summit 2026</p>
+          <p style="margin: 10px 0 0 0;">
+            <a href="https://goalachieverssummit.com" style="color: #D4AF37;">goalachieverssummit.com</a>
+          </p>
+          <p style="margin: 15px 0 0 0; font-size: 11px; color: #666;">
+            This is a secure email. Do not share your login credentials with anyone.
+          </p>
+        </div>
+      </div>
+    `;
+
+    const result = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: data.email,
+      subject: `Welcome! Your ${roleLabel} Account - Goal Achievers Summit 2026`,
+      html: emailHtml,
+    });
+
+    if (result.error) {
+      console.error(`[EMAIL ALERT] Failed to send portal welcome email to ${data.email}:`, result.error);
+      return false;
+    }
+
+    console.log(`Portal welcome email sent to ${data.email} (id: ${result.data?.id})`);
+    return true;
+  } catch (error) {
+    console.error("[EMAIL ALERT] Error sending portal welcome email:", error);
+    return false;
+  }
+}

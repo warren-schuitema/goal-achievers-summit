@@ -3,12 +3,12 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { z } from "zod";
 import { 
-  insertApplicationSchema, insertUserSchema, 
+  insertApplicationSchema, insertUserSchema, adminCreateUserSchema,
   calculatePayoutTier, events2026 
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
-import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail } from "./email";
+import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail, sendPortalWelcomeEmail } from "./email";
 import { syncEventDecisionsToHubSpot } from "./hubspot";
 import crypto from "crypto";
 import { registerObjectStorageRoutes, ObjectStorageService, ObjectNotFoundError } from "./replit_integrations/object_storage";
@@ -567,6 +567,87 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching users:", error);
       res.status(500).json({ error: "Failed to fetch users" });
+    }
+  });
+
+  // Admin creates a portal user directly (without application form)
+  app.post("/api/admin/users", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      // Validate input with Zod schema
+      const parseResult = adminCreateUserSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        const errorMessage = parseResult.error.errors.map(e => e.message).join(", ");
+        return res.status(400).json({ error: errorMessage });
+      }
+      
+      const { firstName, lastName, email, phone, company, title, role } = parseResult.data;
+      
+      // Check if user already exists
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(400).json({ error: "A user with this email already exists" });
+      }
+      
+      // Generate temporary password (8 random chars + ! + 4 random chars)
+      const randomPart1 = crypto.randomBytes(4).toString('hex').substring(0, 8);
+      const randomPart2 = crypto.randomBytes(2).toString('hex').substring(0, 4);
+      const temporaryPassword = `${randomPart1.charAt(0).toUpperCase()}${randomPart1.slice(1)}!${randomPart2}`;
+      
+      // Hash password
+      const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
+      
+      // Create the user
+      const user = await storage.createUser({
+        email,
+        password: hashedPassword,
+        firstName,
+        lastName,
+        phone: phone || null,
+        company: company || null,
+        title: title || null,
+        role,
+        requirePasswordChange: true, // Force password change on first login
+      });
+      
+      // If role is speaker, create a speaker profile
+      if (role === 'speaker') {
+        const speakerCode = `${firstName.toUpperCase().substring(0, 3)}${lastName.toUpperCase().substring(0, 3)}${Math.floor(Math.random() * 100).toString().padStart(2, '0')}`;
+        await storage.createSpeaker({
+          userId: user.id,
+          speakerCode,
+          bio: '',
+          topics: [],
+          isPubliclyVisible: false,
+        });
+      }
+      
+      // Send welcome email with login credentials
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers.host || 'goalachieverssummit.com';
+      const baseUrl = `${protocol}://${host}`;
+      
+      await sendPortalWelcomeEmail({
+        email,
+        firstName,
+        lastName,
+        role,
+        temporaryPassword,
+        baseUrl,
+      });
+      
+      res.status(201).json({
+        message: "User created successfully",
+        user: {
+          id: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          role: user.role,
+        },
+      });
+    } catch (error) {
+      console.error("Error creating user:", error);
+      res.status(500).json({ error: "Failed to create user" });
     }
   });
 
