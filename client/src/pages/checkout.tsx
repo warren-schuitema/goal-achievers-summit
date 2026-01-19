@@ -12,8 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Loader2, Calendar, MapPin, CheckCircle, AlertCircle, Gift, CreditCard, ArrowLeft } from "lucide-react";
-import { format } from "date-fns";
 import { calculateTicketTier, getTicketPrice, getTicketTierLabel, type Event } from "@shared/schema";
+import { formatDateUTC } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
 
 const checkoutFormSchema = z.object({
@@ -211,7 +211,7 @@ export default function Checkout() {
               <div className="bg-muted/50 rounded-lg p-4 mb-6 text-left">
                 <p className="font-medium">{event.name}</p>
                 <p className="text-sm text-muted-foreground">
-                  {event.city}, {event.state} • {format(new Date(event.startDate), "MMMM d, yyyy")}
+                  {event.city}, {event.state} • {formatDateUTC(event.startDate)}
                 </p>
               </div>
               <div className="flex gap-3 justify-center">
@@ -409,7 +409,7 @@ export default function Checkout() {
                   </div>
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Calendar className="h-3 w-3" />
-                    <span>{format(new Date(event.startDate), "EEEE, MMMM d, yyyy")}</span>
+                    <span>{formatDateUTC(event.startDate, "weekdayFull")}</span>
                   </div>
                   {event.venue && (
                     <p className="text-sm text-muted-foreground mt-1">{event.venue}</p>

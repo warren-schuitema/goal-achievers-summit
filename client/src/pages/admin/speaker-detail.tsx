@@ -62,6 +62,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { format } from "date-fns";
+import { formatDateUTC } from "@/lib/utils";
 
 interface SpeakerDetail {
   id: string;
@@ -738,7 +739,7 @@ export default function SpeakerDetailPage() {
                         <div>
                           <p className="font-medium">{event.name}</p>
                           <p className="text-sm text-muted-foreground">
-                            {event.city}, {event.state} • {format(new Date(event.startDate), "MMM d, yyyy")}
+                            {event.city}, {event.state} • {formatDateUTC(event.startDate, "short")}
                           </p>
                         </div>
                       </div>

@@ -48,6 +48,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { format } from "date-fns";
+import { formatDateUTC } from "@/lib/utils";
 
 interface EventWithDetails {
   id: string;
@@ -373,9 +374,9 @@ export default function AdminEventsPage() {
                 <div className="space-y-1">
                   <p className="text-sm text-muted-foreground">Date</p>
                   <p className="font-medium">
-                    {format(new Date(selectedEvent.startDate), "MMM d, yyyy")}
+                    {formatDateUTC(selectedEvent.startDate, "short")}
                     {selectedEvent.endDate !== selectedEvent.startDate && 
-                      ` - ${format(new Date(selectedEvent.endDate), "MMM d, yyyy")}`
+                      ` - ${formatDateUTC(selectedEvent.endDate, "short")}`
                     }
                   </p>
                 </div>
@@ -493,7 +494,7 @@ export default function AdminEventsPage() {
                 <div className="space-y-2">
                   <Label>Event Date</Label>
                   <Input
-                    value={selectedEvent ? format(new Date(selectedEvent.startDate), "MMMM d, yyyy") : ""}
+                    value={selectedEvent ? formatDateUTC(selectedEvent.startDate) : ""}
                     disabled
                     className="bg-muted"
                   />
@@ -772,7 +773,7 @@ function EventsList({
                 </span>
                 <span className="flex items-center gap-1">
                   <Calendar className="h-4 w-4" />
-                  {format(new Date(event.startDate), "MMM d, yyyy")}
+                  {formatDateUTC(event.startDate, "short")}
                 </span>
               </div>
 
