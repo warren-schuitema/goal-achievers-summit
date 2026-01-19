@@ -39,6 +39,10 @@ export interface IStorage {
   getSpeakerSchedule(speakerId: string): Promise<any[]>;
   
   getEventSpeakers(): Promise<EventSpeaker[]>;
+  getEventSpeakersByEvent(eventId: string): Promise<EventSpeaker[]>;
+  getEventSpeakersBySpeaker(speakerId: string): Promise<EventSpeaker[]>;
+  addEventSpeaker(assignment: InsertEventSpeaker): Promise<EventSpeaker>;
+  removeEventSpeaker(speakerId: string, eventId: string): Promise<void>;
   getUsers(): Promise<User[]>;
   
   getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined>;
@@ -239,6 +243,38 @@ export class DatabaseStorage implements IStorage {
 
   async getEventSpeakers(): Promise<EventSpeaker[]> {
     return db.select().from(eventSpeakers);
+  }
+
+  async getEventSpeakersByEvent(eventId: string): Promise<EventSpeaker[]> {
+    return db.select().from(eventSpeakers).where(eq(eventSpeakers.eventId, eventId));
+  }
+
+  async getEventSpeakersBySpeaker(speakerId: string): Promise<EventSpeaker[]> {
+    return db.select().from(eventSpeakers).where(eq(eventSpeakers.speakerId, speakerId));
+  }
+
+  async addEventSpeaker(assignment: InsertEventSpeaker): Promise<EventSpeaker> {
+    // Check if assignment already exists
+    const [existing] = await db.select().from(eventSpeakers)
+      .where(and(
+        eq(eventSpeakers.speakerId, assignment.speakerId),
+        eq(eventSpeakers.eventId, assignment.eventId)
+      ));
+    
+    if (existing) {
+      return existing;
+    }
+    
+    const [eventSpeaker] = await db.insert(eventSpeakers).values(assignment).returning();
+    return eventSpeaker;
+  }
+
+  async removeEventSpeaker(speakerId: string, eventId: string): Promise<void> {
+    await db.delete(eventSpeakers)
+      .where(and(
+        eq(eventSpeakers.speakerId, speakerId),
+        eq(eventSpeakers.eventId, eventId)
+      ));
   }
 
   async getUsers(): Promise<User[]> {
