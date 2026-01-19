@@ -1108,6 +1108,84 @@ export async function registerRoutes(
     }
   });
 
+  // Get speakers assigned to an event
+  app.get("/api/admin/events/:id/speakers", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const event = await storage.getEvent(req.params.id);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+
+      const assignments = await storage.getEventSpeakersByEvent(event.id);
+      const allSpeakers = await storage.getAllSpeakers();
+      const allUsers = await storage.getUsers();
+
+      const eventSpeakers = assignments.map(assignment => {
+        const speaker = allSpeakers.find(s => s.id === assignment.speakerId);
+        if (!speaker) return null;
+        const user = allUsers.find(u => u.id === speaker.userId);
+        return {
+          id: assignment.id,
+          speakerId: speaker.id,
+          name: user ? `${user.firstName} ${user.lastName}` : 'Unknown',
+          company: user?.company || null,
+          headshotUrl: user?.headshotUrl || null,
+        };
+      }).filter(Boolean);
+
+      res.json(eventSpeakers);
+    } catch (error) {
+      console.error("Error fetching event speakers:", error);
+      res.status(500).json({ error: "Failed to fetch event speakers" });
+    }
+  });
+
+  // Add speaker to an event
+  app.post("/api/admin/events/:id/speakers", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const event = await storage.getEvent(req.params.id);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+
+      const { speakerId } = req.body;
+      if (!speakerId) {
+        return res.status(400).json({ error: "Speaker ID is required" });
+      }
+
+      const speaker = await storage.getSpeaker(speakerId);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker not found" });
+      }
+
+      const assignment = await storage.addEventSpeaker({
+        eventId: event.id,
+        speakerId,
+      });
+
+      res.status(201).json(assignment);
+    } catch (error) {
+      console.error("Error adding speaker to event:", error);
+      res.status(500).json({ error: "Failed to add speaker to event" });
+    }
+  });
+
+  // Remove speaker from an event
+  app.delete("/api/admin/events/:id/speakers/:speakerId", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const event = await storage.getEvent(req.params.id);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+
+      await storage.removeEventSpeaker(req.params.speakerId, event.id);
+      res.status(200).json({ message: "Speaker removed from event" });
+    } catch (error) {
+      console.error("Error removing speaker from event:", error);
+      res.status(500).json({ error: "Failed to remove speaker from event" });
+    }
+  });
+
   app.get("/api/speakers", async (req: Request, res: Response) => {
     try {
       const speakers = await storage.getSpeakers();
