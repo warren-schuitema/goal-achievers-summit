@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import { useState, useEffect } from "react";
 import { ArrowRight, Target, Users, Lightbulb, Award, Mic, Calendar, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MainLayout } from "@/components/layout/main-layout";
@@ -8,7 +9,12 @@ import { FeatureCard } from "@/components/ui/feature-card";
 import { TestimonialCard } from "@/components/ui/testimonial-card";
 import { SpeakerCard } from "@/components/ui/speaker-card";
 import { events2026 } from "@/lib/constants";
-import heroImage from "@assets/generated_images/speaker_silhouette_cosmic_conference_background.png";
+import heroImage1 from "@assets/generated_images/conference_sunrise_collaboration.png";
+import heroImage2 from "@assets/generated_images/speaker_inspiring_audience.png";
+import heroImage3 from "@assets/generated_images/networking_celebration_moment.png";
+import heroImage4 from "@assets/generated_images/team_celebrating_success.png";
+
+const heroImages = [heroImage1, heroImage2, heroImage3, heroImage4];
 
 const features = [
   {
@@ -61,14 +67,28 @@ const featuredSpeakers = [
 ];
 
 export default function HomePage() {
+  const [currentImageIndex, setCurrentImageIndex] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentImageIndex((prev) => (prev + 1) % heroImages.length);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <MainLayout>
       <section className="relative min-h-[600px] md:min-h-[700px] flex items-center justify-center overflow-hidden">
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: `url(${heroImage})` }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/50 to-black/70" />
+        {heroImages.map((image, index) => (
+          <div
+            key={index}
+            className={`absolute inset-0 bg-cover bg-center transition-opacity duration-1000 ${
+              index === currentImageIndex ? "opacity-100" : "opacity-0"
+            }`}
+            style={{ backgroundImage: `url(${image})` }}
+          />
+        ))}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/60" />
         
         <div className="relative z-10 max-w-4xl mx-auto px-6 md:px-8 text-center text-white">
           <div className="space-y-6">

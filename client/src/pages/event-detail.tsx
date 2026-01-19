@@ -21,6 +21,24 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 
+import denverSkyline from "@assets/generated_images/denver_skyline_mountains.png";
+import dallasSkyline from "@assets/generated_images/dallas_texas_skyline.png";
+import chicagoSkyline from "@assets/generated_images/chicago_lakefront_skyline.png";
+import phoenixSkyline from "@assets/generated_images/phoenix_desert_skyline.png";
+import seattleSkyline from "@assets/generated_images/seattle_mountain_backdrop.png";
+import atlantaSkyline from "@assets/generated_images/atlanta_georgia_skyline.png";
+import orlandoSkyline from "@assets/generated_images/orlando_florida_sunset.png";
+
+const citySkylines: Record<string, string> = {
+  Denver: denverSkyline,
+  Dallas: dallasSkyline,
+  Chicago: chicagoSkyline,
+  Phoenix: phoenixSkyline,
+  Seattle: seattleSkyline,
+  Atlanta: atlantaSkyline,
+  Orlando: orlandoSkyline,
+};
+
 interface EventData {
   id: string;
   name: string;
@@ -302,10 +320,24 @@ export default function EventDetailPage() {
     (participants.partners?.length > 0)
   );
 
+  const citySkylineImage = citySkylines[event.city];
+
   return (
     <MainLayout>
-      <section className="py-20 md:py-32 bg-gradient-to-b from-muted/50 to-background">
-        <div className="max-w-7xl mx-auto px-6 md:px-8">
+      <section className="relative py-20 md:py-32 overflow-hidden">
+        {citySkylineImage && (
+          <>
+            <div
+              className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+              style={{ backgroundImage: `url(${citySkylineImage})` }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-background/80 via-background/70 to-background" />
+          </>
+        )}
+        {!citySkylineImage && (
+          <div className="absolute inset-0 bg-gradient-to-b from-muted/50 to-background" />
+        )}
+        <div className="relative z-10 max-w-7xl mx-auto px-6 md:px-8">
           <Link href="/events" className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground mb-8">
             <ArrowLeft className="h-4 w-4" />
             Back to Events
@@ -361,7 +393,7 @@ export default function EventDetailPage() {
               </div>
             </div>
 
-            <Card className="p-6 bg-card">
+            <Card className="p-6 bg-card/95 backdrop-blur-sm">
               <h3 className="font-semibold text-lg mb-4">Quick Facts</h3>
               <dl className="space-y-4">
                 <div className="flex justify-between">
