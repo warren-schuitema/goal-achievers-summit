@@ -92,6 +92,9 @@ export interface IStorage {
   getOrCreateSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation>;
   incrementSpeakerCodeAllocation(speakerId: string, eventType: 'regional' | 'main'): Promise<SpeakerCodeAllocation>;
   getSpeakerCodeAllocationBySpeakerCode(speakerCode: string, eventType: 'regional' | 'main'): Promise<{ speaker: Speaker; allocation: SpeakerCodeAllocation } | undefined>;
+  
+  // Stripe product/price lookup from synced stripe schema
+  getStripePriceId(eventSlug: string, pricingTier: string): Promise<string | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -526,6 +529,28 @@ export class DatabaseStorage implements IStorage {
     // Get or create the allocation for this speaker and event type
     const allocation = await this.getOrCreateSpeakerCodeAllocation(speaker.id, eventType);
     return { speaker, allocation };
+  }
+
+  // Look up Stripe price ID from synced stripe.prices table
+  // Products/prices are created via seed script and synced via webhooks
+  async getStripePriceId(eventSlug: string, pricingTier: string): Promise<string | undefined> {
+    // Query the synced stripe.prices table joined with stripe.products
+    // Products have metadata with event_slug and pricing_tier
+    const result = await db.execute(sql`
+      SELECT pr.id as price_id
+      FROM stripe.prices pr
+      JOIN stripe.products p ON pr.product = p.id
+      WHERE p.active = true
+        AND pr.active = true
+        AND p.metadata->>'event_slug' = ${eventSlug}
+        AND p.metadata->>'pricing_tier' = ${pricingTier}
+      LIMIT 1
+    `);
+    
+    if (result.rows.length > 0) {
+      return (result.rows[0] as any).price_id;
+    }
+    return undefined;
   }
 }
 

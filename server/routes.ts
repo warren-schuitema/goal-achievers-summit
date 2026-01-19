@@ -2216,21 +2216,36 @@ export async function registerRoutes(
       const stripe = await getUncachableStripeClient();
       const baseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
 
+      // Look up the pre-created Stripe price ID for this event and tier
+      const stripePriceId = await storage.getStripePriceId(event.slug, ticketTier);
+      
+      // Build line items - use pre-created price ID if available, otherwise fallback to inline pricing
+      let lineItems;
+      if (stripePriceId) {
+        // Use pre-created Stripe product/price (preferred for tracking sales by location)
+        lineItems = [{
+          price: stripePriceId,
+          quantity: quantity || 1,
+        }];
+      } else {
+        // Fallback to inline pricing if product not found in Stripe
+        console.warn(`Stripe price not found for ${event.slug}/${ticketTier}, using inline pricing`);
+        lineItems = [{
+          price_data: {
+            currency: 'usd',
+            product_data: {
+              name: `${event.name} - ${ticketTier === 'founders' ? "Founder's Rate" : ticketTier === 'early_bird' ? 'Early Bird' : ticketTier === 'special' ? 'Special' : 'Standard'} Ticket`,
+              description: `${event.city}, ${event.state} - ${event.startDate ? new Date(event.startDate).toLocaleDateString() : ''}`,
+            },
+            unit_amount: Math.round(unitPrice! * 100),
+          },
+          quantity: quantity || 1,
+        }];
+      }
+
       const session = await stripe.checkout.sessions.create({
         payment_method_types: ['card'],
-        line_items: [
-          {
-            price_data: {
-              currency: 'usd',
-              product_data: {
-                name: `${event.name} - ${ticketTier === 'founders' ? "Founder's Rate" : ticketTier === 'early_bird' ? 'Early Bird' : ticketTier === 'special' ? 'Special' : 'Standard'} Ticket`,
-                description: `${event.city}, ${event.state} - ${event.startDate ? new Date(event.startDate).toLocaleDateString() : ''}`,
-              },
-              unit_amount: Math.round(unitPrice! * 100),
-            },
-            quantity: quantity || 1,
-          },
-        ],
+        line_items: lineItems,
         mode: 'payment',
         success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${baseUrl}/events/${event.slug}`,
