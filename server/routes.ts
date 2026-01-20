@@ -162,8 +162,29 @@ export async function registerRoutes(
       timestamp: new Date().toISOString(),
       env: process.env.NODE_ENV || "development",
       hasDbUrl: !!process.env.DATABASE_URL,
-      hasSessionSecret: !!process.env.SESSION_SECRET
+      hasSessionSecret: !!process.env.SESSION_SECRET,
+      hasBootstrapToken: !!process.env.PRODUCTION_BOOTSTRAP_TOKEN
     });
+  });
+
+  // Database health check - tests actual DB connection
+  app.get("/api/health/db", async (req: Request, res: Response) => {
+    try {
+      const users = await storage.getUsers();
+      const events = await storage.getEvents();
+      res.json({ 
+        status: "ok",
+        userCount: users.length,
+        eventCount: events.length,
+        timestamp: new Date().toISOString()
+      });
+    } catch (error) {
+      res.status(500).json({ 
+        status: "error",
+        message: error instanceof Error ? error.message : "Unknown error",
+        timestamp: new Date().toISOString()
+      });
+    }
   });
 
   // Register object storage routes for file uploads
