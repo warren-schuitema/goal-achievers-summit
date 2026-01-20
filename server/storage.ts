@@ -1,6 +1,7 @@
 import {
   users, events, speakers, eventSpeakers, speakerAllocations, speakerCodeAllocations, purchases,
   purchaseAttributions, applications, applicationEventAssignments, assets, updates, auditLogs, invitationTokens,
+  passwordResetTokens,
   type User, type InsertUser, type Event, type InsertEvent,
   type Speaker, type InsertSpeaker, type Application, type InsertApplication,
   type Purchase, type InsertPurchase, type Asset, type InsertAsset,
@@ -9,6 +10,7 @@ import {
   type PurchaseAttribution, type InsertPurchaseAttribution,
   type EventSpeaker, type InsertEventSpeaker, type AuditLog, type InsertAuditLog,
   type InvitationToken, type InsertInvitationToken,
+  type PasswordResetToken, type InsertPasswordResetToken,
   type ApplicationEventAssignment, type InsertApplicationEventAssignment
 } from "@shared/schema";
 import { db } from "./db";
@@ -102,6 +104,11 @@ export interface IStorage {
   
   // Stripe product/price lookup from synced stripe schema
   getStripePriceId(eventSlug: string, pricingTier: string): Promise<string | undefined>;
+  
+  // Password reset token methods
+  createPasswordResetToken(data: { userId: string; token: string; expiresAt: Date }): Promise<PasswordResetToken>;
+  getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
+  markPasswordResetTokenUsed(id: string): Promise<PasswordResetToken | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -638,6 +645,29 @@ export class DatabaseStorage implements IStorage {
     }
     
     return undefined;
+  }
+
+  // Password reset token methods
+  async createPasswordResetToken(data: { userId: string; token: string; expiresAt: Date }): Promise<PasswordResetToken> {
+    const [token] = await db.insert(passwordResetTokens).values({
+      userId: data.userId,
+      token: data.token,
+      expiresAt: data.expiresAt,
+    }).returning();
+    return token;
+  }
+
+  async getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined> {
+    const [resetToken] = await db.select().from(passwordResetTokens).where(eq(passwordResetTokens.token, token));
+    return resetToken || undefined;
+  }
+
+  async markPasswordResetTokenUsed(id: string): Promise<PasswordResetToken | undefined> {
+    const [token] = await db.update(passwordResetTokens)
+      .set({ isUsed: true })
+      .where(eq(passwordResetTokens.id, id))
+      .returning();
+    return token || undefined;
   }
 }
 

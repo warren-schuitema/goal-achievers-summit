@@ -8,7 +8,7 @@ import {
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
-import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail, sendPortalWelcomeEmail } from "./email";
+import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail, sendPortalWelcomeEmail, sendPasswordResetEmail } from "./email";
 import { syncEventDecisionsToHubSpot } from "./hubspot";
 import crypto from "crypto";
 import { registerObjectStorageRoutes, ObjectStorageService, ObjectNotFoundError } from "./replit_integrations/object_storage";
@@ -395,6 +395,135 @@ export async function registerRoutes(
       }
       res.json({ message: "Logged out successfully" });
     });
+  });
+
+  // Forgot password - send magic link email
+  app.post("/api/auth/forgot-password", async (req: Request, res: Response) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email || typeof email !== 'string') {
+        return res.status(400).json({ error: "Email is required" });
+      }
+
+      const user = await storage.getUserByEmail(email.toLowerCase().trim());
+      
+      // Always return success to prevent email enumeration attacks
+      if (!user) {
+        console.log(`[PASSWORD RESET] Request for unknown email: ${email}`);
+        return res.json({ message: "If an account with that email exists, a password reset link has been sent." });
+      }
+
+      // Generate secure token
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour expiry
+
+      // Store token in database
+      await storage.createPasswordResetToken({
+        userId: user.id,
+        token,
+        expiresAt,
+      });
+
+      // Send email
+      const emailSent = await sendPasswordResetEmail({
+        email: user.email,
+        firstName: user.firstName,
+        resetToken: token,
+      });
+
+      if (!emailSent) {
+        console.error(`[PASSWORD RESET] Failed to send email to ${user.email}`);
+      } else {
+        console.log(`[PASSWORD RESET] Email sent to ${user.email}`);
+      }
+
+      res.json({ message: "If an account with that email exists, a password reset link has been sent." });
+    } catch (error) {
+      console.error("Forgot password error:", error);
+      res.status(500).json({ error: "An error occurred. Please try again." });
+    }
+  });
+
+  // Reset password - validate token and set new password
+  app.post("/api/auth/reset-password", async (req: Request, res: Response) => {
+    try {
+      const { token, password } = req.body;
+      
+      if (!token || typeof token !== 'string') {
+        return res.status(400).json({ error: "Reset token is required" });
+      }
+
+      if (!password || typeof password !== 'string' || password.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+
+      // Find valid token
+      const resetToken = await storage.getPasswordResetToken(token);
+      
+      if (!resetToken) {
+        return res.status(400).json({ error: "Invalid or expired reset link. Please request a new one." });
+      }
+
+      if (resetToken.isUsed) {
+        return res.status(400).json({ error: "This reset link has already been used. Please request a new one." });
+      }
+
+      if (new Date() > resetToken.expiresAt) {
+        return res.status(400).json({ error: "This reset link has expired. Please request a new one." });
+      }
+
+      // Get user
+      const user = await storage.getUser(resetToken.userId);
+      if (!user) {
+        return res.status(400).json({ error: "User not found" });
+      }
+
+      // Hash new password
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      // Update user password and clear requirePasswordChange flag
+      await storage.updateUserPassword(user.id, hashedPassword);
+
+      // Mark token as used
+      await storage.markPasswordResetTokenUsed(resetToken.id);
+
+      console.log(`[PASSWORD RESET] Password reset successful for ${user.email}`);
+      res.json({ message: "Password reset successful. You can now log in with your new password." });
+    } catch (error) {
+      console.error("Reset password error:", error);
+      res.status(500).json({ error: "An error occurred. Please try again." });
+    }
+  });
+
+  // Validate reset token (for frontend to check if token is valid)
+  app.get("/api/auth/validate-reset-token", async (req: Request, res: Response) => {
+    try {
+      const token = req.query.token as string;
+      
+      if (!token) {
+        return res.status(400).json({ valid: false, error: "Token is required" });
+      }
+
+      const resetToken = await storage.getPasswordResetToken(token);
+      
+      if (!resetToken) {
+        return res.json({ valid: false, error: "Invalid reset link" });
+      }
+
+      if (resetToken.isUsed) {
+        return res.json({ valid: false, error: "This reset link has already been used" });
+      }
+
+      if (new Date() > resetToken.expiresAt) {
+        return res.json({ valid: false, error: "This reset link has expired" });
+      }
+
+      res.json({ valid: true });
+    } catch (error) {
+      console.error("Validate reset token error:", error);
+      res.status(500).json({ valid: false, error: "Validation failed" });
+    }
   });
 
   app.get("/api/auth/me", async (req: AuthenticatedRequest, res: Response) => {

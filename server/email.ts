@@ -540,3 +540,100 @@ export async function sendPortalWelcomeEmail(data: {
     return false;
   }
 }
+
+interface PasswordResetData {
+  email: string;
+  firstName: string;
+  resetToken: string;
+}
+
+export async function sendPasswordResetEmail(data: PasswordResetData): Promise<boolean> {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.log("Email sending skipped - no API key configured");
+      return false;
+    }
+
+    const baseUrl = process.env.NODE_ENV === 'production' 
+      ? 'https://goalachieverssummit.com'
+      : `https://${process.env.REPLIT_DOMAINS?.split(',')[0] || 'localhost:5000'}`;
+    
+    const resetUrl = `${baseUrl}/reset-password?token=${data.resetToken}`;
+
+    const emailHtml = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+        <div style="background: linear-gradient(135deg, #D4AF37 0%, #B8860B 100%); padding: 30px; text-align: center;">
+          <h1 style="color: white; margin: 0; font-size: 24px;">Password Reset Request</h1>
+        </div>
+        
+        <div style="padding: 40px 30px;">
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            Hi ${data.firstName},
+          </p>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            We received a request to reset your password for your Goal Achievers Summit account. Click the button below to create a new password:
+          </p>
+          
+          <div style="text-align: center; margin: 35px 0;">
+            <a href="${resetUrl}" style="display: inline-block; background: #D4AF37; color: white; padding: 16px 45px; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">
+              Reset My Password
+            </a>
+          </div>
+          
+          <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 25px 0;">
+            <p style="color: #666; margin: 0; font-size: 14px; line-height: 1.5;">
+              <strong>Important:</strong> This link will expire in 1 hour for security reasons. If you didn't request this password reset, you can safely ignore this email - your password will remain unchanged.
+            </p>
+          </div>
+          
+          <p style="font-size: 14px; color: #666; margin-top: 25px;">
+            If the button doesn't work, copy and paste this link into your browser:
+          </p>
+          <p style="font-size: 13px; color: #999; word-break: break-all; background: #f5f5f5; padding: 10px; border-radius: 4px;">
+            ${resetUrl}
+          </p>
+          
+          <p style="font-size: 14px; color: #666; margin-top: 30px;">
+            If you have any questions, please contact us at 
+            <a href="mailto:info@goalachieverssummit.com" style="color: #D4AF37;">info@goalachieverssummit.com</a>.
+          </p>
+          
+          <p style="font-size: 16px; color: #333; margin-top: 30px;">
+            Best regards,<br>
+            <strong>The Goal Achievers Summit Team</strong>
+          </p>
+        </div>
+        
+        <div style="background: #333; color: #999; padding: 20px; text-align: center; font-size: 12px;">
+          <p style="margin: 0;">Goal Achievers Summit 2026</p>
+          <p style="margin: 10px 0 0 0;">
+            <a href="https://goalachieverssummit.com" style="color: #D4AF37;">goalachieverssummit.com</a>
+          </p>
+          <p style="margin: 15px 0 0 0; font-size: 11px; color: #666;">
+            This is an automated email. Please do not reply directly to this message.
+          </p>
+        </div>
+      </div>
+    `;
+
+    const result = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: data.email,
+      subject: "Reset Your Password - Goal Achievers Summit",
+      html: emailHtml,
+    });
+
+    if (result.error) {
+      console.error(`[EMAIL ALERT] Failed to send password reset email to ${data.email}:`, result.error);
+      return false;
+    }
+
+    console.log(`Password reset email sent to ${data.email} (id: ${result.data?.id})`);
+    return true;
+  } catch (error) {
+    console.error("[EMAIL ALERT] Error sending password reset email:", error);
+    return false;
+  }
+}
