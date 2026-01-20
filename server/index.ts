@@ -9,6 +9,10 @@ import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
 
 const app = express();
+
+// Trust proxy for production (behind Replit's reverse proxy for HTTPS)
+app.set('trust proxy', 1);
+
 const httpServer = createServer(app);
 
 declare module "http" {
