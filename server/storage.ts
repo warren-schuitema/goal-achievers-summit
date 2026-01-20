@@ -581,9 +581,9 @@ export class DatabaseStorage implements IStorage {
 
   // Look up Stripe price ID from synced stripe.prices table
   // Products/prices are created via seed script and synced via webhooks
+  // Falls back to direct Stripe API lookup if database doesn't have the data
   async getStripePriceId(eventSlug: string, pricingTier: string): Promise<string | undefined> {
-    // Query the synced stripe.prices table joined with stripe.products
-    // Products have metadata with event_slug and pricing_tier
+    // First try the synced stripe.prices table joined with stripe.products
     const result = await db.execute(sql`
       SELECT pr.id as price_id
       FROM stripe.prices pr
@@ -598,6 +598,40 @@ export class DatabaseStorage implements IStorage {
     if (result.rows.length > 0) {
       return (result.rows[0] as any).price_id;
     }
+    
+    // Fallback: query Stripe API directly if database doesn't have the data
+    try {
+      const { getUncachableStripeClient } = await import('./stripeClient');
+      const stripe = await getUncachableStripeClient();
+      
+      // Search for product by metadata
+      const products = await stripe.products.search({
+        query: `active:'true' AND metadata['event_slug']:'${eventSlug}' AND metadata['pricing_tier']:'${pricingTier}'`,
+        limit: 1,
+      });
+      
+      if (products.data.length > 0) {
+        const product = products.data[0];
+        // Get the default price for this product
+        if (product.default_price) {
+          return typeof product.default_price === 'string' 
+            ? product.default_price 
+            : product.default_price.id;
+        }
+        // Or get the first active price
+        const prices = await stripe.prices.list({
+          product: product.id,
+          active: true,
+          limit: 1,
+        });
+        if (prices.data.length > 0) {
+          return prices.data[0].id;
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching price from Stripe API:', error);
+    }
+    
     return undefined;
   }
 }
