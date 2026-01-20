@@ -159,6 +159,7 @@ export default function Checkout() {
 
       if (result.success) {
         setSuccessMessage(result.message || "Your free ticket has been confirmed!");
+        setIsProcessing(false);
       } else if (result.url) {
         window.location.href = result.url;
       } else {
@@ -167,7 +168,10 @@ export default function Checkout() {
     } catch (error) {
       console.error("Checkout error:", error);
       alert("An error occurred during checkout. Please try again.");
-    } finally {
+      const refreshResponse = await fetch("/api/stripe/checkout-challenge");
+      const newChallenge: ChallengeResponse = await refreshResponse.json();
+      setChallenge(newChallenge);
+      setChallengeAnswer("");
       setIsProcessing(false);
     }
   };

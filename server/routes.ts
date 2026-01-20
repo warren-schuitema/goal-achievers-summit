@@ -52,7 +52,7 @@ const requireRole = (...roles: string[]) => {
 // Simple in-memory rate limiting for checkout endpoint
 const checkoutRateLimiter = new Map<string, { count: number; resetTime: number }>();
 const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
-const RATE_LIMIT_MAX = 5; // 5 requests per minute per IP
+const RATE_LIMIT_MAX = 15; // 15 requests per minute per IP (allows for retries and multi-step checkout)
 
 const checkoutRateLimit = (req: Request, res: Response, next: NextFunction) => {
   const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
