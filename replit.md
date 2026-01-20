@@ -104,6 +104,11 @@ shared/           # Shared code between client/server
    - Temporary passwords generated as `XXXXXXXX!YYYY` format (randomBytes)
    - Users with `requirePasswordChange=true` are redirected to /change-password on login
    - Password change clears the flag and grants full access
+6. **Self-Service Password Reset**: Magic link email flow for users who forgot their password
+   - /forgot-password page accepts email address and sends reset link
+   - Reset tokens use crypto.randomBytes(32), expire in 1 hour, single-use only
+   - /reset-password?token=xxx validates token and allows setting new password
+   - Email doesn't reveal whether account exists (prevents enumeration)
 
 #### Production Recommendations
 - Replace math challenge with Google reCAPTCHA v3
@@ -126,6 +131,7 @@ shared/           # Shared code between client/server
 - Sends notification emails to owners (phil@, info@, warren@goalachieverssummit.com) when applications are submitted
 - Sends confirmation emails to applicants thanking them for applying
 - Sends invitation emails when applications are approved with secure registration links
+- Sends password reset emails with magic links (1-hour expiry)
 - Uses `RESEND_API_KEY` environment variable (stored as secret)
 
 ### CRM Integration
