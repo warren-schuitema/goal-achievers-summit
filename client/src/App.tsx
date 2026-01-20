@@ -58,9 +58,9 @@ function Router() {
       <Route path="/change-password" component={ChangePasswordPage} />
       <Route path="/speaker-hub" component={SpeakerHubDashboard} />
       <Route path="/speaker-hub/:page" component={SpeakerHubDashboard} />
-      <Route path="/admin" component={AdminDashboard} />
       <Route path="/admin/speakers/:id" component={AdminSpeakerDetailPage} />
       <Route path="/admin/:page" component={AdminDashboard} />
+      <Route path="/admin" component={AdminDashboard} />
       <Route path="/my-applications" component={MyApplicationsPage} />
       <Route path="/events/:slug/checkout" component={CheckoutPage} />
       <Route path="/checkout/success" component={CheckoutSuccessPage} />
