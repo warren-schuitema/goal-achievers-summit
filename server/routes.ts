@@ -155,6 +155,17 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
 
+  // Health check endpoint - doesn't depend on database
+  app.get("/api/health", (req: Request, res: Response) => {
+    res.json({ 
+      status: "ok", 
+      timestamp: new Date().toISOString(),
+      env: process.env.NODE_ENV || "development",
+      hasDbUrl: !!process.env.DATABASE_URL,
+      hasSessionSecret: !!process.env.SESSION_SECRET
+    });
+  });
+
   // Register object storage routes for file uploads
   registerObjectStorageRoutes(app);
 
