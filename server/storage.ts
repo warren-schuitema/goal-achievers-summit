@@ -44,6 +44,7 @@ export interface IStorage {
   addEventSpeaker(assignment: InsertEventSpeaker): Promise<EventSpeaker>;
   removeEventSpeaker(speakerId: string, eventId: string): Promise<void>;
   getUsers(): Promise<User[]>;
+  getUsersByRole(role: string): Promise<User[]>;
   
   getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined>;
   getSpeakerAllocations(speakerId?: string): Promise<SpeakerAllocation[]>;
@@ -280,6 +281,10 @@ export class DatabaseStorage implements IStorage {
 
   async getUsers(): Promise<User[]> {
     return db.select().from(users).orderBy(desc(users.createdAt));
+  }
+
+  async getUsersByRole(role: string): Promise<User[]> {
+    return db.select().from(users).where(eq(users.role, role)).orderBy(desc(users.createdAt));
   }
 
   async getSpeakerAllocation(speakerId: string, eventId: string): Promise<SpeakerAllocation | undefined> {
