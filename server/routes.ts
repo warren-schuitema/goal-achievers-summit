@@ -2911,5 +2911,86 @@ export async function registerRoutes(
     }
   });
 
+  // Secure one-time bootstrap endpoint for initial production setup
+  // Protected by: secret token, rate limiting, one-time use check
+  const bootstrapAttempts = new Map<string, { count: number; resetTime: number }>();
+  const BOOTSTRAP_RATE_LIMIT = 3; // Only 3 attempts per hour per IP
+  const BOOTSTRAP_RATE_WINDOW = 60 * 60 * 1000; // 1 hour
+  
+  app.post("/api/internal/bootstrap-production", async (req: Request, res: Response) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    
+    // Rate limiting - very strict for bootstrap endpoint
+    const now = Date.now();
+    const record = bootstrapAttempts.get(clientIp);
+    if (record && now < record.resetTime && record.count >= BOOTSTRAP_RATE_LIMIT) {
+      console.warn(`[SECURITY] Bootstrap rate limit exceeded for IP: ${clientIp}`);
+      return res.status(429).json({ error: "Too many attempts. Try again later." });
+    }
+    if (!record || now > record.resetTime) {
+      bootstrapAttempts.set(clientIp, { count: 1, resetTime: now + BOOTSTRAP_RATE_WINDOW });
+    } else {
+      record.count++;
+    }
+    
+    try {
+      // Check for bootstrap token in environment
+      const expectedToken = process.env.PRODUCTION_BOOTSTRAP_TOKEN;
+      if (!expectedToken) {
+        console.log(`[SECURITY] Bootstrap attempted but no token configured. IP: ${clientIp}`);
+        return res.status(404).json({ error: "Not found" }); // Don't reveal endpoint exists
+      }
+      
+      // Get token from Authorization header
+      const authHeader = req.headers.authorization;
+      const providedToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+      
+      if (!providedToken) {
+        console.warn(`[SECURITY] Bootstrap attempted without token. IP: ${clientIp}`);
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      
+      // Constant-time comparison to prevent timing attacks
+      const tokenBuffer = Buffer.from(expectedToken);
+      const providedBuffer = Buffer.from(providedToken);
+      if (tokenBuffer.length !== providedBuffer.length || !crypto.timingSafeEqual(tokenBuffer, providedBuffer)) {
+        console.warn(`[SECURITY] Bootstrap attempted with invalid token. IP: ${clientIp}`);
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      
+      // Check if already bootstrapped (admin accounts exist)
+      const existingAdmins = await storage.getUsersByRole('admin');
+      if (existingAdmins.length > 0) {
+        console.log(`[INFO] Bootstrap skipped - admin accounts already exist. IP: ${clientIp}`);
+        return res.json({ 
+          success: true, 
+          message: "Production already bootstrapped. Admin accounts exist.",
+          details: [`Found ${existingAdmins.length} existing admin account(s)`],
+          alreadyBootstrapped: true
+        });
+      }
+      
+      // Run the seed
+      console.log(`[INFO] Running production bootstrap. IP: ${clientIp}`);
+      const { seedProductionData } = await import("./seed-production");
+      const result = await seedProductionData();
+      
+      console.log(`[INFO] Bootstrap completed. Success: ${result.success}. IP: ${clientIp}`);
+      
+      if (result.success) {
+        res.json(result);
+      } else {
+        res.status(500).json(result);
+      }
+    } catch (error) {
+      console.error(`[ERROR] Bootstrap failed. IP: ${clientIp}`, error);
+      res.status(500).json({ 
+        success: false, 
+        message: `Bootstrap failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        details: []
+      });
+    }
+  });
+
   return httpServer;
 }
