@@ -363,6 +363,7 @@ export default function AdminDashboard() {
 function AdminSettingsPage() {
   const { toast } = useToast();
   const [targetEmail, setTargetEmail] = useState('');
+  const [seedResult, setSeedResult] = useState<{ success: boolean; message: string; details: string[] } | null>(null);
   
   const resetPasswordMutation = useMutation({
     mutationFn: async (email: string) => {
@@ -377,6 +378,28 @@ function AdminSettingsPage() {
           : "Password reset but email delivery failed - contact admin directly",
       });
       setTargetEmail('');
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+  
+  const seedProductionMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/admin/seed-production', {});
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setSeedResult(data);
+      toast({
+        title: data.success ? "Seed Completed" : "Seed Failed",
+        description: data.message,
+        variant: data.success ? "default" : "destructive",
+      });
     },
     onError: (error: Error) => {
       toast({
@@ -444,6 +467,48 @@ function AdminSettingsPage() {
               </Button>
             </div>
           ))}
+        </CardContent>
+      </Card>
+      
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Settings className="h-5 w-5" />
+            Production Database Setup
+          </CardTitle>
+          <CardDescription>
+            Initialize the production database with the 2026 event schedule, admin accounts, and speaker profiles.
+            This will only create data that doesn't already exist.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Button
+            onClick={() => seedProductionMutation.mutate()}
+            disabled={seedProductionMutation.isPending}
+            data-testid="button-seed-production"
+          >
+            {seedProductionMutation.isPending ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Seeding Production Data...
+              </>
+            ) : (
+              "Seed Production Data"
+            )}
+          </Button>
+          
+          {seedResult && (
+            <div className={`mt-4 p-4 rounded-lg ${seedResult.success ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20'}`}>
+              <p className={`font-medium ${seedResult.success ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}`}>
+                {seedResult.message}
+              </p>
+              <ul className="mt-2 text-sm space-y-1">
+                {seedResult.details.map((detail, i) => (
+                  <li key={i} className="text-muted-foreground">{detail}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

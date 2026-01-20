@@ -2891,5 +2891,25 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/admin/seed-production", requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { seedProductionData } = await import("./seed-production");
+      const result = await seedProductionData();
+      
+      if (result.success) {
+        res.json(result);
+      } else {
+        res.status(500).json(result);
+      }
+    } catch (error) {
+      console.error("Error running production seed:", error);
+      res.status(500).json({ 
+        success: false, 
+        message: `Error running production seed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        details: []
+      });
+    }
+  });
+
   return httpServer;
 }
