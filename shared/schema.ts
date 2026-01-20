@@ -269,6 +269,20 @@ export const invitationTokensRelations = relations(invitationTokens, ({ one }) =
   application: one(applications, { fields: [invitationTokens.applicationId], references: [applications.id] }),
 }));
 
+// Password reset tokens for forgot password functionality
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  token: text("token").notNull().unique(),
+  isUsed: boolean("is_used").default(false),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const passwordResetTokensRelations = relations(passwordResetTokens, ({ one }) => ({
+  user: one(users, { fields: [passwordResetTokens.userId], references: [users.id] }),
+}));
+
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 
 // Schema for admin creating users directly (without password - will be auto-generated)
@@ -298,6 +312,7 @@ export const insertAssetSchema = createInsertSchema(assets).omit({ id: true, cre
 export const insertUpdateSchema = createInsertSchema(updates).omit({ id: true, createdAt: true });
 export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({ id: true, createdAt: true });
 export const insertInvitationTokenSchema = createInsertSchema(invitationTokens).omit({ id: true, createdAt: true });
+export const insertPasswordResetTokenSchema = createInsertSchema(passwordResetTokens).omit({ id: true, createdAt: true });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -327,6 +342,8 @@ export type InsertAuditLog = z.infer<typeof insertAuditLogSchema>;
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type InsertInvitationToken = z.infer<typeof insertInvitationTokenSchema>;
 export type InvitationToken = typeof invitationTokens.$inferSelect;
+export type InsertPasswordResetToken = z.infer<typeof insertPasswordResetTokenSchema>;
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 
 export const payoutTiers = [
   { minRegistrants: 30, payout: 3200 },
