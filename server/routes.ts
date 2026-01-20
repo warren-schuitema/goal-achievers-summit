@@ -2983,11 +2983,17 @@ export async function registerRoutes(
         res.status(500).json(result);
       }
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      const errorStack = error instanceof Error ? error.stack : '';
       console.error(`[ERROR] Bootstrap failed. IP: ${clientIp}`, error);
-      res.status(500).json({ 
+      return res.status(500).json({ 
         success: false, 
-        message: `Bootstrap failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        details: []
+        message: `Bootstrap failed: ${errorMessage}`,
+        details: [],
+        debug: {
+          error: errorMessage,
+          stack: errorStack?.split('\n').slice(0, 5).join('\n'),
+        }
       });
     }
   });
