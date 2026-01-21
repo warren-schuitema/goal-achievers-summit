@@ -44,8 +44,6 @@ const speakerCriteria = [
   "Seasoned professional communicator with proven track record",
   "Expertise aligned with summit topics: goal achievement, leadership, influence, communication, growth, execution",
   "Demonstrated integrity-driven leadership and values alignment",
-  "Engaged following and ability to influence minimum 15 confirmed registrants",
-  "Commitment to actively promote the Summit using provided materials",
 ];
 
 export default function SpeakersPage() {

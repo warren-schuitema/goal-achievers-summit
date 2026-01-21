@@ -26,9 +26,6 @@ const requirements = [
   "Seasoned professional communicator with proven speaking experience",
   "Expertise aligned with summit topics: goal achievement, leadership, influence, communication, growth, execution",
   "Demonstrated integrity-driven leadership and values alignment",
-  "Engaged following and ability to influence minimum 15 confirmed registrants",
-  "Commitment to actively promote the Summit using provided materials and unique affiliate link",
-  "Willingness to make an initial commitment of 15 tickets at wholesale rate",
 ];
 
 export default function SpeakPage() {
@@ -120,7 +117,7 @@ export default function SpeakPage() {
                   </li>
                   <li className="flex items-start gap-2">
                     <ArrowRight className="h-4 w-4 text-gold-dark dark:text-gold flex-shrink-0 mt-0.5" />
-                    Speaker/agent representation by Phil R. Taylor for 12 months
+                    Speaker/agent representation by Goal Achievers Summit for 12 months
                   </li>
                 </ul>
               </Card>
