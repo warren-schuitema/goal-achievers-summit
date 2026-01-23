@@ -58,17 +58,24 @@ export default function LoginPage() {
         return;
       }
       
+      // Determine the redirect path based on role
+      const role = data.user?.role;
+      let redirectPath = "/my-applications"; // default for attendees and other roles
+      
+      if (role === "admin") {
+        redirectPath = "/admin";
+      } else if (role === "speaker") {
+        redirectPath = "/speaker-hub";
+      }
+      // exhibitor, vendor, partner, and attendee roles go to /my-applications
+      
       toast({
         title: "Welcome back!",
-        description: "You've been successfully logged in.",
+        description: "Redirecting to your portal...",
       });
-      if (data.user?.role === "admin") {
-        setLocation("/admin");
-      } else if (data.user?.role === "speaker") {
-        setLocation("/speaker-hub");
-      } else {
-        setLocation("/my-applications");
-      }
+      
+      // Navigate to the appropriate portal based on user role
+      setLocation(redirectPath);
     },
     onError: (error: any) => {
       const errorMessage = error.message || "Invalid email or password";
