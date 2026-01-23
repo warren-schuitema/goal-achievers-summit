@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { ArrowRight, Calendar, MapPin } from "lucide-react";
+import { ArrowRight, Calendar, MapPin, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MainLayout } from "@/components/layout/main-layout";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -7,6 +7,45 @@ import { EventCard } from "@/components/ui/event-card";
 import { events2026 } from "@/lib/constants";
 import orlandoBanner from "@assets/GOALACHIEVERS26_Orlando_1768684333145.png";
 import venueAerial from "@assets/AERIAL_VIEW__TOWER___LAGOON_POOL__SUNSET__1768684428400.webp";
+
+// Get pricing tier based on days until event
+function getPricingTier(eventDate: string): { tier: "founders" | "earlyBird" | "standard"; label: string } {
+  const today = new Date();
+  
+  // Parse date - handle both single dates "May 8, 2026" and ranges "December 29-30, 2026"
+  let dateStr = eventDate;
+  // Check if it's a date range (contains a day range like "29-30")
+  const rangeMatch = eventDate.match(/(\w+)\s+(\d+)-\d+,\s*(\d+)/);
+  if (rangeMatch) {
+    // Extract first date from range: "December 29-30, 2026" -> "December 29, 2026"
+    dateStr = `${rangeMatch[1]} ${rangeMatch[2]}, ${rangeMatch[3]}`;
+  }
+  
+  const event = new Date(dateStr);
+  const daysUntil = Math.ceil((event.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  
+  // Guard against invalid date parsing - default to founders if date is invalid
+  if (isNaN(daysUntil) || daysUntil >= 60) {
+    return { tier: "founders", label: "Founder's Price" };
+  } else if (daysUntil >= 30) {
+    return { tier: "earlyBird", label: "Early Bird" };
+  }
+  return { tier: "standard", label: "Standard" };
+}
+
+// Get the current price based on tier
+function getCurrentPrice(event: typeof events2026[0]): { price: number; label: string } {
+  const { tier, label } = getPricingTier(event.date);
+  
+  switch (tier) {
+    case "founders":
+      return { price: event.founderPrice, label };
+    case "earlyBird":
+      return { price: event.earlyBirdPrice, label };
+    default:
+      return { price: event.standardPrice, label };
+  }
+}
 
 export default function EventsPage() {
   const regionalEvents = events2026.filter((e) => e.type === "regional");
@@ -118,30 +157,37 @@ export default function EventsPage() {
                 subtitle="Invest in your growth with our flexible pricing options."
               />
               <div className="space-y-4">
-                <div className="p-4 rounded-lg bg-card border border-card-border">
-                  <h3 className="font-semibold mb-2">Regional Events (One Day)</h3>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold text-gold-dark dark:text-gold">$297</span>
-                    <span className="text-muted-foreground">Early Bird</span>
-                  </div>
-                  <div className="flex items-baseline gap-2 mt-1">
-                    <span className="text-xl font-medium">$497</span>
-                    <span className="text-muted-foreground">Regular</span>
-                  </div>
-                </div>
-                <div className="p-4 rounded-lg bg-card border border-gold/30">
-                  <h3 className="font-semibold mb-2">Orlando International (Two Days)</h3>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold text-gold-dark dark:text-gold">$497</span>
-                    <span className="text-muted-foreground">Early Bird</span>
-                  </div>
-                  <div className="flex items-baseline gap-2 mt-1">
-                    <span className="text-xl font-medium">$997</span>
-                    <span className="text-muted-foreground">Regular</span>
-                  </div>
-                  <p className="text-sm text-muted-foreground mt-2">
-                    Regional attendees may qualify for special $297 pricing.
-                  </p>
+                {(() => {
+                  const regionalEvent = regionalEvents[0];
+                  const regionalPricing = getCurrentPrice(regionalEvent);
+                  return (
+                    <div className="p-4 rounded-lg bg-card border border-card-border">
+                      <h3 className="font-semibold mb-2">Regional Events (One Day)</h3>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-bold text-gold-dark dark:text-gold">${regionalPricing.price}</span>
+                        <span className="text-muted-foreground">{regionalPricing.label}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+                {mainEvent && (() => {
+                  const orlandoPricing = getCurrentPrice(mainEvent);
+                  return (
+                    <div className="p-4 rounded-lg bg-card border border-gold/30">
+                      <h3 className="font-semibold mb-2">Orlando International (Two Days)</h3>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-bold text-gold-dark dark:text-gold">${orlandoPricing.price}</span>
+                        <span className="text-muted-foreground">{orlandoPricing.label}</span>
+                      </div>
+                      <p className="text-sm text-muted-foreground mt-2">
+                        Regional attendees may qualify for special $297 pricing.
+                      </p>
+                    </div>
+                  );
+                })()}
+                <div className="flex items-center gap-2 text-sm text-muted-foreground pt-2">
+                  <Clock className="h-4 w-4" />
+                  <span>Prices increase 60 days and 30 days prior to each event.</span>
                 </div>
               </div>
             </div>
