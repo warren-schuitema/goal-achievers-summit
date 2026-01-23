@@ -137,6 +137,7 @@ export default function SpeakerDetailPage() {
   const [uploading, setUploading] = useState(false);
   const [eventDialogOpen, setEventDialogOpen] = useState(false);
   const [selectedEventId, setSelectedEventId] = useState<string>("");
+  const [enablePromoCode, setEnablePromoCode] = useState(true);
 
   const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
     queryKey: ['/api/auth/me'],
@@ -212,13 +213,14 @@ export default function SpeakerDetailPage() {
   });
 
   const addEventMutation = useMutation({
-    mutationFn: async ({ speakerId, eventId }: { speakerId: string; eventId: string }) => {
-      return apiRequest("POST", `/api/admin/speakers/${speakerId}/events`, { eventId });
+    mutationFn: async ({ speakerId, eventId, enablePromoCode }: { speakerId: string; eventId: string; enablePromoCode: boolean }) => {
+      return apiRequest("POST", `/api/admin/speakers/${speakerId}/events`, { eventId, enablePromoCode });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers', params?.id] });
       setEventDialogOpen(false);
       setSelectedEventId("");
+      setEnablePromoCode(true); // Reset for next assignment
       toast({
         title: "Event assigned",
         description: "Speaker has been assigned to the event.",
@@ -697,6 +699,20 @@ export default function SpeakerDetailPage() {
                         </SelectContent>
                       </Select>
                     </div>
+                    <div className="flex items-center space-x-2 pt-2">
+                      <Switch
+                        id="enable-promo-code"
+                        checked={enablePromoCode}
+                        onCheckedChange={setEnablePromoCode}
+                        data-testid="switch-enable-promo-code"
+                      />
+                      <Label htmlFor="enable-promo-code" className="text-sm">
+                        Enable free ticket promo code for this event
+                      </Label>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      When enabled, a Stripe promo code will be created allowing this speaker to distribute free tickets for this specific event.
+                    </p>
                   </div>
                   <DialogFooter>
                     <Button variant="outline" onClick={() => setEventDialogOpen(false)}>
@@ -705,7 +721,8 @@ export default function SpeakerDetailPage() {
                     <Button 
                       onClick={() => addEventMutation.mutate({ 
                         speakerId: speaker.id, 
-                        eventId: selectedEventId 
+                        eventId: selectedEventId,
+                        enablePromoCode: enablePromoCode
                       })}
                       disabled={!selectedEventId || addEventMutation.isPending}
                       data-testid="button-confirm-add-event"
