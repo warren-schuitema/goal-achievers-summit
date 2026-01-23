@@ -743,7 +743,7 @@ export default function SpeakerDetailPage() {
             <CardContent>
               {speaker.events && speaker.events.length > 0 ? (
                 <div className="space-y-3">
-                  {speaker.events.map((event) => (
+                  {speaker.events.map((event: any) => (
                     <div 
                       key={event.id} 
                       className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
@@ -758,6 +758,23 @@ export default function SpeakerDetailPage() {
                           <p className="text-sm text-muted-foreground">
                             {event.city}, {event.state} • {formatDateUTC(event.startDate, "short")}
                           </p>
+                          <div className="flex items-center gap-2 mt-1">
+                            {event.enablePromoCode !== false ? (
+                              <Badge variant="outline" className="text-xs">
+                                <Ticket className="h-3 w-3 mr-1" />
+                                Promo: {event.stripePromotionCode || "Pending"}
+                                {event.maxRedemptions && (
+                                  <span className="ml-1 text-muted-foreground">
+                                    ({event.timesRedeemed || 0}/{event.maxRedemptions})
+                                  </span>
+                                )}
+                              </Badge>
+                            ) : (
+                              <Badge variant="secondary" className="text-xs">
+                                No promo code
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </div>
                       <Button

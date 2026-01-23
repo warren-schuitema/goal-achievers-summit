@@ -293,6 +293,17 @@ export class DatabaseStorage implements IStorage {
             stripePromotionCodeId: assignment.stripePromotionCodeId,
             stripePromotionCode: assignment.stripePromotionCode,
             maxRedemptions: assignment.maxRedemptions,
+            enablePromoCode: assignment.enablePromoCode ?? existing.enablePromoCode,
+          })
+          .where(eq(eventSpeakers.id, existing.id))
+          .returning();
+        return updated;
+      }
+      // If just updating enablePromoCode, handle that too
+      if (assignment.enablePromoCode !== undefined && assignment.enablePromoCode !== existing.enablePromoCode) {
+        const [updated] = await db.update(eventSpeakers)
+          .set({
+            enablePromoCode: assignment.enablePromoCode,
           })
           .where(eq(eventSpeakers.id, existing.id))
           .returning();

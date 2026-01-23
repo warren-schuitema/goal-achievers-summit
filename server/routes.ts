@@ -904,7 +904,17 @@ export async function registerRoutes(
       const speakerEvents = eventSpeakersData.filter(es => es.speakerId === speaker.id);
       const eventDetails = speakerEvents.map(es => {
         const event = events.find(e => e.id === es.eventId);
-        return event ? { id: event.id, name: event.name, city: event.city, state: event.state, startDate: event.startDate } : null;
+        return event ? { 
+          id: event.id, 
+          name: event.name, 
+          city: event.city, 
+          state: event.state, 
+          startDate: event.startDate,
+          enablePromoCode: es.enablePromoCode,
+          stripePromotionCode: es.stripePromotionCode,
+          maxRedemptions: es.maxRedemptions,
+          timesRedeemed: es.timesRedeemed,
+        } : null;
       }).filter(Boolean);
 
       res.json({
@@ -1059,7 +1069,17 @@ export async function registerRoutes(
       }
 
       // Prepare assignment data with enablePromoCode flag
-      const assignmentData: any = {
+      const assignmentData: {
+        speakerId: string;
+        eventId: string;
+        sessionTitle: string | null;
+        sessionTime: string | null;
+        enablePromoCode: boolean;
+        stripeCouponId?: string;
+        stripePromotionCodeId?: string;
+        stripePromotionCode?: string;
+        maxRedemptions?: number;
+      } = {
         speakerId: speaker.id,
         eventId,
         sessionTitle: sessionTitle || null,
