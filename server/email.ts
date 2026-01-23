@@ -337,7 +337,7 @@ export async function sendAdminWelcomeEmail(data: AdminWelcomeData): Promise<boo
       return false;
     }
 
-    const loginUrl = `https://goalachieverssummit.com/login`;
+    const loginUrl = `https://www.goalachieverssummit.com/login`;
 
     const emailHtml = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -556,7 +556,7 @@ export async function sendPasswordResetEmail(data: PasswordResetData): Promise<b
     }
 
     const baseUrl = process.env.NODE_ENV === 'production' 
-      ? 'https://goalachieverssummit.com'
+      ? 'https://www.goalachieverssummit.com'
       : `https://${process.env.REPLIT_DOMAINS?.split(',')[0] || 'localhost:5000'}`;
     
     const resetUrl = `${baseUrl}/reset-password?token=${data.resetToken}`;

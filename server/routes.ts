@@ -798,7 +798,7 @@ export async function registerRoutes(
       
       // Send welcome email with login credentials
       const protocol = req.headers['x-forwarded-proto'] || 'https';
-      const host = req.headers.host || 'goalachieverssummit.com';
+      const host = req.headers.host || 'www.goalachieverssummit.com';
       const baseUrl = `${protocol}://${host}`;
       
       await sendPortalWelcomeEmail({
@@ -1859,8 +1859,10 @@ export async function registerRoutes(
             expiresAt,
           });
 
-          // Send invitation email asynchronously
-          const baseUrl = `${req.protocol}://${req.get('host')}`;
+          // Send invitation email asynchronously - use www domain for production
+          const baseUrl = process.env.NODE_ENV === 'production'
+            ? 'https://www.goalachieverssummit.com'
+            : `${req.protocol}://${req.get('host')}`;
           sendInvitationEmail({
             email: application.email,
             firstName: application.firstName,
