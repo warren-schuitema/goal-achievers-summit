@@ -2689,8 +2689,12 @@ export async function registerRoutes(
         // Check if speaker has a Stripe promo code for this specific event
         let eventAssignment = await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode!, eventId);
         
-        // If no promo code exists, try to create one on-demand for Stripe tracking
-        if (!eventAssignment?.stripePromotionCodeId) {
+        // Check if promo codes are enabled for this speaker-event assignment
+        // enablePromoCode defaults to true if not explicitly set (backward compatibility)
+        const promoCodeEnabled = eventAssignment?.enablePromoCode !== false;
+        
+        // If no promo code exists and promo codes are enabled, try to create one on-demand for Stripe tracking
+        if (!eventAssignment?.stripePromotionCodeId && promoCodeEnabled) {
           const { createSpeakerPromoCode } = await import('./stripePromoCode');
           const promoResult = await createSpeakerPromoCode(speaker.id, eventId);
           
@@ -2731,9 +2735,13 @@ export async function registerRoutes(
       }
       
       if (isIncludedTicket) {
-        // If we still have isIncludedTicket=true with a speaker code at this point, 
+        // Check if promo codes are disabled for this speaker-event assignment
+        const eventAssignment = speakerCode ? await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode, eventId) : null;
+        const promoCodeEnabled = eventAssignment?.enablePromoCode !== false;
+        
+        // If we have a speaker code with promo codes enabled but still isIncludedTicket=true,
         // it means promo code creation failed - return error to prevent silent bypass
-        if (speakerCode && speaker) {
+        if (speakerCode && speaker && promoCodeEnabled) {
           console.error(`Promo code creation failed for speaker ${speakerCode} on event ${event.slug} - preventing untracked checkout`);
           return res.status(500).json({ 
             error: "Unable to process free ticket. Please contact support or try again later.",
@@ -2741,7 +2749,9 @@ export async function registerRoutes(
           });
         }
         
-        // Legacy fallback: Only for edge cases without speaker codes (shouldn't normally occur)
+        // Process free ticket without Stripe for:
+        // 1. Speaker codes where promo codes are disabled (enablePromoCode = false)
+        // 2. Legacy fallback for edge cases without speaker codes
         const purchase = await storage.createPurchase({
           eventId,
           ticketTier,
@@ -2765,6 +2775,10 @@ export async function registerRoutes(
 
           // Increment the global speaker code allocation
           await storage.incrementSpeakerCodeAllocation(speaker.id, eventTypeForAllocation);
+          
+          if (!promoCodeEnabled) {
+            console.log(`Free ticket processed without Stripe promo code for speaker ${speakerCode} (promo codes disabled for this assignment)`);
+          }
         }
 
         return res.json({ 
