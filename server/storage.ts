@@ -43,6 +43,7 @@ export interface IStorage {
   getEventSpeakers(): Promise<EventSpeaker[]>;
   getEventSpeakersByEvent(eventId: string): Promise<EventSpeaker[]>;
   getEventSpeakersBySpeaker(speakerId: string): Promise<EventSpeaker[]>;
+  getEventSpeakerBySpeakerCodeAndEvent(speakerCode: string, eventId: string): Promise<EventSpeaker | undefined>;
   addEventSpeaker(assignment: InsertEventSpeaker): Promise<EventSpeaker>;
   removeEventSpeaker(speakerId: string, eventId: string): Promise<void>;
   getUsers(): Promise<User[]>;
@@ -262,6 +263,19 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(eventSpeakers).where(eq(eventSpeakers.speakerId, speakerId));
   }
 
+  async getEventSpeakerBySpeakerCodeAndEvent(speakerCode: string, eventId: string): Promise<EventSpeaker | undefined> {
+    // Find speaker by code, then find their assignment to this event
+    const speaker = await this.getSpeakerByCode(speakerCode);
+    if (!speaker) return undefined;
+    
+    const [assignment] = await db.select().from(eventSpeakers)
+      .where(and(
+        eq(eventSpeakers.speakerId, speaker.id),
+        eq(eventSpeakers.eventId, eventId)
+      ));
+    return assignment || undefined;
+  }
+
   async addEventSpeaker(assignment: InsertEventSpeaker): Promise<EventSpeaker> {
     // Check if assignment already exists
     const [existing] = await db.select().from(eventSpeakers)
@@ -271,6 +285,19 @@ export class DatabaseStorage implements IStorage {
       ));
     
     if (existing) {
+      // If assignment exists but promo code fields are being provided, update them
+      if (assignment.stripeCouponId || assignment.stripePromotionCodeId || assignment.stripePromotionCode) {
+        const [updated] = await db.update(eventSpeakers)
+          .set({
+            stripeCouponId: assignment.stripeCouponId,
+            stripePromotionCodeId: assignment.stripePromotionCodeId,
+            stripePromotionCode: assignment.stripePromotionCode,
+            maxRedemptions: assignment.maxRedemptions,
+          })
+          .where(eq(eventSpeakers.id, existing.id))
+          .returning();
+        return updated;
+      }
       return existing;
     }
     

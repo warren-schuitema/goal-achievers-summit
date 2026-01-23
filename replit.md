@@ -46,6 +46,14 @@ Preferred communication style: Simple, everyday language.
   - Product metadata: `event_slug`, `pricing_tier` for database lookup
   - Seed script: `npx tsx server/seed-stripe-products.ts` (rerun when adding events/tiers)
   - Products sync to `stripe.products` and `stripe.prices` tables via webhooks
+- **Speaker Promo Codes**: Automatic 100% off promo code creation for speaker free tickets
+  - Created on speaker-event assignment or on-demand at checkout
+  - Format: `SPEAKERCODE-EVENT-SLUG` (e.g., `JDOE-DENVER-2026`)
+  - Max redemptions: 15 for regional events, 25 for Orlando main event
+  - Event-scoped: Coupons restricted to event-specific Stripe products via `applies_to`
+  - Fields stored in `event_speakers` table: `stripeCouponId`, `stripePromotionCodeId`, `stripePromotionCode`, `maxRedemptions`, `timesRedeemed`
+  - Utility: `server/stripePromoCode.ts` - create, lookup, and manage promo codes
+  - Checkout enforces Stripe tracking: if promo creation fails with speaker code, checkout returns error (no silent bypass)
 
 ### Project Structure
 ```

@@ -1319,12 +1319,30 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Speaker not found" });
       }
 
+      // Create Stripe promotion code for this speaker-event assignment
+      const { createSpeakerPromoCode } = await import('./stripePromoCode');
+      const promoResult = await createSpeakerPromoCode(speakerId, event.id);
+      
       const assignment = await storage.addEventSpeaker({
         eventId: event.id,
         speakerId,
+        stripeCouponId: promoResult.success ? promoResult.couponId : undefined,
+        stripePromotionCodeId: promoResult.success ? promoResult.promotionCodeId : undefined,
+        stripePromotionCode: promoResult.success ? promoResult.promotionCode : undefined,
+        maxRedemptions: promoResult.success ? promoResult.maxRedemptions : undefined,
       });
 
-      res.status(201).json(assignment);
+      if (promoResult.success) {
+        console.log(`Created Stripe promo code ${promoResult.promotionCode} for speaker ${speaker.speakerCode} at event ${event.slug}`);
+      } else {
+        console.warn(`Failed to create Stripe promo code: ${promoResult.error}`);
+      }
+
+      res.status(201).json({
+        ...assignment,
+        stripePromoCodeCreated: promoResult.success,
+        stripePromoCodeError: promoResult.error,
+      });
     } catch (error) {
       console.error("Error adding speaker to event:", error);
       res.status(500).json({ error: "Failed to add speaker to event" });
@@ -1400,13 +1418,55 @@ export async function registerRoutes(
       
       const payoutInfo = calculatePayoutTier(totalRegistrants);
 
+      // Get Stripe promo code stats for speaker's event assignments
+      const eventAssignments = await storage.getEventSpeakersBySpeaker(speaker.id);
+      const events = await storage.getEvents();
+      
+      let stripeCreditedTickets = 0;
+      let stripeOpenRegistrations = 0;
+      const promoCodeStats: Array<{
+        eventSlug: string;
+        eventName: string;
+        promoCode: string;
+        maxRedemptions: number;
+        timesRedeemed: number;
+        remaining: number;
+      }> = [];
+
+      // Get redemption stats from Stripe for each promo code
+      const { getPromoCodeRedemptions } = await import('./stripePromoCode');
+      for (const assignment of eventAssignments) {
+        if (assignment.stripePromotionCodeId) {
+          const timesRedeemed = await getPromoCodeRedemptions(assignment.stripePromotionCodeId);
+          const event = events.find(e => e.id === assignment.eventId);
+          const maxRedemptions = assignment.maxRedemptions || 15;
+          
+          stripeCreditedTickets += timesRedeemed;
+          stripeOpenRegistrations += (maxRedemptions - timesRedeemed);
+          
+          if (event) {
+            promoCodeStats.push({
+              eventSlug: event.slug,
+              eventName: event.name,
+              promoCode: assignment.stripePromotionCode || speaker.speakerCode,
+              maxRedemptions,
+              timesRedeemed,
+              remaining: maxRedemptions - timesRedeemed,
+            });
+          }
+        }
+      }
+
       res.json({
         totalRegistrants,
         includedTicketsUsed,
-        totalAllocation: totalAllocation || 15, // Default to 15 if no allocations yet
+        totalAllocation: totalAllocation || 15,
         currentPayout: payoutInfo?.payout || 0,
         currentTier: payoutInfo?.tier || 0,
         speakerCode: speaker.speakerCode,
+        stripeCreditedTickets,
+        stripeOpenRegistrations,
+        promoCodeStats,
       });
     } catch (error) {
       console.error("Error fetching speaker stats:", error);
@@ -2604,8 +2664,63 @@ export async function registerRoutes(
               : parseFloat(event.standardPrice);
       }
 
+      if (isIncludedTicket && speaker) {
+        // Check if speaker has a Stripe promo code for this specific event
+        let eventAssignment = await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode!, eventId);
+        
+        // If no promo code exists, try to create one on-demand for Stripe tracking
+        if (!eventAssignment?.stripePromotionCodeId) {
+          const { createSpeakerPromoCode } = await import('./stripePromoCode');
+          const promoResult = await createSpeakerPromoCode(speaker.id, eventId);
+          
+          if (promoResult.success && promoResult.promotionCodeId) {
+            // Update the event speaker record with promo code
+            await storage.addEventSpeaker({
+              speakerId: speaker.id,
+              eventId: eventId,
+              stripeCouponId: promoResult.couponId,
+              stripePromotionCodeId: promoResult.promotionCodeId,
+              stripePromotionCode: promoResult.promotionCode,
+              maxRedemptions: promoResult.maxRedemptions,
+            });
+            // Refresh the assignment
+            eventAssignment = await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode!, eventId);
+            console.log(`Created on-demand promo code ${promoResult.promotionCode} for speaker ${speakerCode}`);
+          }
+        }
+        
+        if (eventAssignment?.stripePromotionCodeId) {
+          // Use Stripe checkout with promo code applied (preferred flow - enables Stripe tracking)
+          const { lookupPromoCodeByCode } = await import('./stripePromoCode');
+          const promoLookup = await lookupPromoCodeByCode(eventAssignment.stripePromotionCode || '');
+          
+          if (promoLookup?.valid && promoLookup.remainingRedemptions && promoLookup.remainingRedemptions > 0) {
+            // Redirect to Stripe with promo code - don't bypass Stripe
+            isIncludedTicket = false; // Let the normal Stripe flow handle it with promo code
+            unitPrice = ticketTier === "founders" 
+              ? parseFloat(event.founderPrice)
+              : ticketTier === "early_bird" 
+                ? parseFloat(event.earlyBirdPrice) 
+                : ticketTier === "special" && event.specialPrice 
+                  ? parseFloat(event.specialPrice)
+                  : parseFloat(event.standardPrice);
+            console.log(`Using Stripe promo code ${eventAssignment.stripePromotionCode} for free ticket`);
+          }
+        }
+      }
+      
       if (isIncludedTicket) {
-        // Process included ticket without Stripe (free ticket from speaker allocation)
+        // If we still have isIncludedTicket=true with a speaker code at this point, 
+        // it means promo code creation failed - return error to prevent silent bypass
+        if (speakerCode && speaker) {
+          console.error(`Promo code creation failed for speaker ${speakerCode} on event ${event.slug} - preventing untracked checkout`);
+          return res.status(500).json({ 
+            error: "Unable to process free ticket. Please contact support or try again later.",
+            details: "Promo code creation failed - cannot complete checkout without Stripe tracking"
+          });
+        }
+        
+        // Legacy fallback: Only for edge cases without speaker codes (shouldn't normally occur)
         const purchase = await storage.createPurchase({
           eventId,
           ticketTier,
@@ -2669,7 +2784,28 @@ export async function registerRoutes(
         }];
       }
 
-      const session = await stripe.checkout.sessions.create({
+      // Look up Stripe promo code if speaker code is provided
+      let stripePromotionCodeId: string | undefined;
+      if (speakerCode) {
+        // Look for a Stripe promo code for this speaker+event combination
+        const eventAssignment = await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode, eventId);
+        if (eventAssignment?.stripePromotionCodeId) {
+          // Verify the promo code is still valid (has remaining redemptions) and matches this event
+          const { lookupPromoCodeByCode } = await import('./stripePromoCode');
+          const promoLookup = await lookupPromoCodeByCode(eventAssignment.stripePromotionCode || '');
+          if (promoLookup?.valid && promoLookup.remainingRedemptions && promoLookup.remainingRedemptions > 0) {
+            // Validate promo code is for this specific event
+            if (promoLookup.eventSlug === event.slug) {
+              stripePromotionCodeId = eventAssignment.stripePromotionCodeId;
+              console.log(`Applying Stripe promo code ${eventAssignment.stripePromotionCode} for speaker ${speakerCode}`);
+            } else {
+              console.log(`Promo code ${eventAssignment.stripePromotionCode} is for event ${promoLookup.eventSlug}, not ${event.slug}`);
+            }
+          }
+        }
+      }
+
+      const sessionConfig: any = {
         payment_method_types: ['card'],
         line_items: lineItems,
         mode: 'payment',
@@ -2683,7 +2819,17 @@ export async function registerRoutes(
           buyerName,
           speakerCode: speakerCode || '',
         },
-      });
+      };
+
+      // Apply Stripe promotion code if available
+      if (stripePromotionCodeId) {
+        sessionConfig.discounts = [{ promotion_code: stripePromotionCodeId }];
+      } else {
+        // Allow promotion codes to be entered at checkout
+        sessionConfig.allow_promotion_codes = true;
+      }
+
+      const session = await stripe.checkout.sessions.create(sessionConfig);
 
       // Create pending purchase record
       const purchase = await storage.createPurchase({

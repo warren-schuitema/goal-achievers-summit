@@ -11,6 +11,15 @@ import { payoutTiers } from "@/lib/constants";
 import { useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 
+interface PromoCodeStat {
+  eventSlug: string;
+  eventName: string;
+  promoCode: string;
+  maxRedemptions: number;
+  timesRedeemed: number;
+  remaining: number;
+}
+
 interface SpeakerStats {
   totalRegistrants: number;
   includedTicketsUsed: number;
@@ -18,6 +27,9 @@ interface SpeakerStats {
   currentPayout: number;
   currentTier: number;
   speakerCode: string;
+  stripeCreditedTickets?: number;
+  stripeOpenRegistrations?: number;
+  promoCodeStats?: PromoCodeStat[];
 }
 
 interface DashboardProps {
@@ -125,12 +137,16 @@ export default function DashboardPage({ profile }: DashboardProps) {
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
         <Card className="p-6">
           <p className="text-sm text-muted-foreground mb-1">Credited Tickets</p>
-          <p className="text-3xl font-bold text-gold-dark dark:text-gold">{currentStats.includedTicketsUsed}</p>
+          <p className="text-3xl font-bold text-gold-dark dark:text-gold">
+            {stats?.stripeCreditedTickets !== undefined ? stats.stripeCreditedTickets : currentStats.includedTicketsUsed}
+          </p>
           <p className="text-xs text-muted-foreground mt-2">Last updated at {new Date().toLocaleTimeString()}</p>
         </Card>
         <Card className="p-6">
           <p className="text-sm text-muted-foreground mb-1">Open Registrations</p>
-          <p className="text-3xl font-bold">{currentStats.totalAllocation - currentStats.includedTicketsUsed}</p>
+          <p className="text-3xl font-bold">
+            {stats?.stripeOpenRegistrations !== undefined ? stats.stripeOpenRegistrations : (currentStats.totalAllocation - currentStats.includedTicketsUsed)}
+          </p>
           <p className="text-xs text-muted-foreground mt-2">Last updated at {new Date().toLocaleTimeString()}</p>
         </Card>
         <Card className="p-6">
