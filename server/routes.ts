@@ -1047,7 +1047,7 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Speaker not found" });
       }
 
-      const { eventId, sessionTitle, sessionTime } = req.body;
+      const { eventId, sessionTitle, sessionTime, enablePromoCode = true } = req.body;
       
       if (!eventId) {
         return res.status(400).json({ error: "Event ID is required" });
@@ -1058,12 +1058,33 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Event not found" });
       }
 
-      const assignment = await storage.addEventSpeaker({
+      // Prepare assignment data with enablePromoCode flag
+      const assignmentData: any = {
         speakerId: speaker.id,
         eventId,
         sessionTitle: sessionTitle || null,
         sessionTime: sessionTime || null,
-      });
+        enablePromoCode: enablePromoCode,
+      };
+
+      // Only create Stripe promo code if enabled
+      if (enablePromoCode) {
+        const { createSpeakerPromoCode } = await import('./stripePromoCode');
+        const promoResult = await createSpeakerPromoCode(speaker.id, eventId);
+        
+        if (promoResult.success) {
+          assignmentData.stripeCouponId = promoResult.couponId;
+          assignmentData.stripePromotionCodeId = promoResult.promotionCodeId;
+          assignmentData.stripePromotionCode = promoResult.promotionCode;
+          assignmentData.maxRedemptions = promoResult.maxRedemptions;
+          console.log(`Created promo code ${promoResult.promotionCode} for speaker ${speaker.speakerCode} on event ${event.slug}`);
+        } else {
+          console.warn(`Failed to create promo code for speaker ${speaker.speakerCode}: ${promoResult.error}`);
+          // Continue with assignment even if promo creation fails - admin can retry later
+        }
+      }
+
+      const assignment = await storage.addEventSpeaker(assignmentData);
 
       res.status(201).json({
         ...assignment,
