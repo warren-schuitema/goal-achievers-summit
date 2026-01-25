@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useCallback } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -95,6 +95,8 @@ export default function AdminAssetsPage() {
     queryKey: ['/api/admin/assets'],
   });
 
+  const [loadingAssetId, setLoadingAssetId] = useState<string | null>(null);
+
   const deleteAssetMutation = useMutation({
     mutationFn: async (id: string) => {
       const res = await apiRequest('DELETE', `/api/admin/assets/${id}`);
@@ -116,6 +118,51 @@ export default function AdminAssetsPage() {
       });
     },
   });
+
+  const handleViewAsset = useCallback(async (assetId: string) => {
+    setLoadingAssetId(assetId);
+    try {
+      const res = await apiRequest('GET', `/api/admin/assets/${assetId}/download-url`);
+      const data = await res.json();
+      if (data.downloadUrl) {
+        window.open(data.downloadUrl, '_blank');
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to open file. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingAssetId(null);
+    }
+  }, [toast]);
+
+  const handleDownloadAsset = useCallback(async (assetId: string, assetName: string) => {
+    setLoadingAssetId(assetId);
+    try {
+      const res = await apiRequest('GET', `/api/admin/assets/${assetId}/download-url`);
+      const data = await res.json();
+      if (data.downloadUrl) {
+        // Create a temporary link and trigger download
+        const link = document.createElement('a');
+        link.href = data.downloadUrl;
+        link.download = assetName;
+        link.target = '_blank';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to download file. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingAssetId(null);
+    }
+  }, [toast]);
 
   const handleUpload = async () => {
     if (!selectedFile || !assetName) {
@@ -325,17 +372,35 @@ export default function AdminAssetsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 mt-4">
-                  <Button size="sm" variant="outline" asChild className="flex-1">
-                    <a href={asset.fileUrl} target="_blank" rel="noopener noreferrer">
+                  <Button 
+                    size="sm" 
+                    variant="outline" 
+                    className="flex-1"
+                    onClick={() => handleViewAsset(asset.id)}
+                    disabled={loadingAssetId === asset.id}
+                    data-testid={`button-view-asset-${asset.id}`}
+                  >
+                    {loadingAssetId === asset.id ? (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    ) : (
                       <ExternalLink className="h-4 w-4 mr-1" />
-                      View
-                    </a>
+                    )}
+                    View
                   </Button>
-                  <Button size="sm" variant="outline" asChild className="flex-1">
-                    <a href={asset.fileUrl} download>
+                  <Button 
+                    size="sm" 
+                    variant="outline" 
+                    className="flex-1"
+                    onClick={() => handleDownloadAsset(asset.id, asset.name)}
+                    disabled={loadingAssetId === asset.id}
+                    data-testid={`button-download-asset-${asset.id}`}
+                  >
+                    {loadingAssetId === asset.id ? (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    ) : (
                       <Download className="h-4 w-4 mr-1" />
-                      Download
-                    </a>
+                    )}
+                    Download
                   </Button>
                   <Button 
                     size="icon" 

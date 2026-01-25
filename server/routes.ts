@@ -1249,6 +1249,37 @@ export async function registerRoutes(
     }
   });
 
+  // Get signed download URL for an asset
+  app.get("/api/admin/assets/:id/download-url", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const assets = await storage.getAssets();
+      const asset = assets.find(a => a.id === req.params.id);
+      
+      if (!asset) {
+        return res.status(404).json({ error: "Asset not found" });
+      }
+      
+      if (!asset.fileUrl) {
+        return res.status(400).json({ error: "Asset has no file" });
+      }
+      
+      const objectStorageService = new ObjectStorageService();
+      const signedUrl = await objectStorageService.getObjectEntityDownloadURL(asset.fileUrl, 3600); // 1 hour expiry
+      
+      res.json({ 
+        downloadUrl: signedUrl,
+        name: asset.name,
+        fileType: asset.fileType 
+      });
+    } catch (error) {
+      console.error("Error generating download URL:", error);
+      if (error instanceof ObjectNotFoundError) {
+        return res.status(404).json({ error: "File not found in storage" });
+      }
+      res.status(500).json({ error: "Failed to generate download URL" });
+    }
+  });
+
   app.post("/api/admin/events", requireRole("admin"), async (req: Request, res: Response) => {
     try {
       const event = await storage.createEvent(req.body);
