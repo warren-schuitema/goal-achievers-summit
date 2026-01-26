@@ -9,8 +9,8 @@ import { SpeakerCard } from "@/components/ui/speaker-card";
 const speakerBenefits = [
   {
     icon: Award,
-    title: "Competitive Compensation",
-    description: "Earn $3,200 - $12,500 based on influenced registrations. The more you promote, the more you earn.",
+    title: "National Stage Presence",
+    description: "Present across 7 major US cities in 2026 - from Denver to Orlando. Expand your reach and build recognition as a national thought leader.",
   },
   {
     icon: Users,
