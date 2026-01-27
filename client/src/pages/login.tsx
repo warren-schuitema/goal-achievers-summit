@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Eye, EyeOff, Loader2, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,11 +27,34 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
+function getRedirectPath(role: string | undefined): string {
+  if (role === "admin") return "/admin";
+  if (role === "speaker") return "/speaker-hub";
+  return "/my-applications";
+}
+
 export default function LoginPage() {
   const [, setLocation] = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const { toast } = useToast();
+
+  // Check if user is already logged in
+  const { data: profile } = useQuery<{ user?: { role: string; requirePasswordChange?: boolean } }>({
+    queryKey: ['/api/auth/me'],
+  });
+
+  // Redirect already authenticated users to their dashboard (or password change if required)
+  useEffect(() => {
+    if (profile?.user) {
+      if (profile.user.requirePasswordChange) {
+        setLocation("/change-password");
+      } else {
+        const redirectPath = getRedirectPath(profile.user.role);
+        setLocation(redirectPath);
+      }
+    }
+  }, [profile, setLocation]);
 
   const loginForm = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -59,19 +82,11 @@ export default function LoginPage() {
       }
       
       // Determine the redirect path based on role
-      const role = data.user?.role;
-      let redirectPath = "/my-applications"; // default for attendees and other roles
-      
-      if (role === "admin") {
-        redirectPath = "/admin";
-      } else if (role === "speaker") {
-        redirectPath = "/speaker-hub";
-      }
-      // exhibitor, vendor, partner, and attendee roles go to /my-applications
+      const redirectPath = getRedirectPath(data.user?.role);
       
       toast({
         title: "Welcome back!",
-        description: "Redirecting to your portal...",
+        description: "Redirecting to your dashboard...",
       });
       
       // Navigate to the appropriate portal based on user role
