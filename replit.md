@@ -30,7 +30,7 @@ Preferred communication style: Simple, everyday language.
 - **Runtime**: Node.js with Express
 - **API Pattern**: RESTful JSON API with session-based authentication
 - **Session Management**: express-session with connect-pg-simple for PostgreSQL session storage
-- **Authentication**: bcryptjs for password hashing, role-based access control (admin, speaker, exhibitor, vendor, partner, attendee)
+- **Authentication**: bcryptjs for password hashing, role-based access control (admin, speaker, exhibitor, vendor, partner, attendee, potential_lead)
 
 ### Data Storage
 - **Database**: PostgreSQL via Drizzle ORM
@@ -85,9 +85,9 @@ shared/           # Shared code between client/server
 
 ### Admin Dashboard Pages
 - **/admin** - Overview with stats cards and quick actions
-- **/admin/applications** - Review speaker/exhibitor/vendor/partner applications
+- **/admin/applications** - Review speaker/exhibitor/vendor/partner applications; includes Potential Leads tab for tracking prospective contacts
 - **/admin/events** - Create, edit, publish events with speaker/vendor counts
-- **/admin/users** - View all users, filter by role, create new portal users directly (speakers/exhibitors/vendors/partners/admins)
+- **/admin/users** - View all users, filter by role, create new portal users directly (speakers/exhibitors/vendors/partners/admins/potential_leads)
 - **/admin/speakers** - Manage speakers, toggle public visibility, view allocations/attributions
 - **/admin/speakers/:id** - Speaker detail with event assignment management (add/remove speakers from events)
 - **/admin/tickets** - View all ticket purchases with speaker code attribution

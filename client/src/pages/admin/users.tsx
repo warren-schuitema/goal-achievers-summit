@@ -113,11 +113,15 @@ export default function AdminUsersPage() {
       return response.json();
     },
     onSuccess: () => {
+      const isPotentialLead = formData.role === "potential_lead";
       toast({
-        title: "User Created",
-        description: `${formData.firstName} ${formData.lastName} has been created. A welcome email with login credentials has been sent.`,
+        title: isPotentialLead ? "Potential Lead Added" : "User Created",
+        description: isPotentialLead 
+          ? `${formData.firstName} ${formData.lastName} has been added as a potential lead for tracking.`
+          : `${formData.firstName} ${formData.lastName} has been created. A welcome email with login credentials has been sent.`,
       });
       queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/potential-leads'] });
       setIsCreateDialogOpen(false);
       setFormData({
         firstName: "",
@@ -202,7 +206,7 @@ export default function AdminUsersPage() {
               <DialogHeader>
                 <DialogTitle>Create New Portal User</DialogTitle>
                 <DialogDescription>
-                  Add a new speaker, exhibitor, vendor, partner, admin, or potential lead. Portal users will receive an email with login credentials.
+                  Add a new speaker, exhibitor, vendor, partner, admin, or potential lead. Portal users (except potential leads) will receive an email with login credentials.
                 </DialogDescription>
               </DialogHeader>
               
