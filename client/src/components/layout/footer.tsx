@@ -1,7 +1,5 @@
 import { Link } from "wouter";
-import { Mail, Phone, MapPin, Facebook, Twitter, Linkedin, Instagram } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Facebook, Twitter, Linkedin, Instagram } from "lucide-react";
 import logoLight from "@assets/Goal_Achievers_Summit_2025_-_Light_1768681808284.png";
 
 export function Footer() {
@@ -117,21 +115,25 @@ export function Footer() {
             <p className="text-sm text-background/70 mb-4">
               Subscribe to receive updates about upcoming events and speaker announcements.
             </p>
-            <form className="space-y-3" onSubmit={(e) => e.preventDefault()}>
-              <Input 
-                type="email" 
-                placeholder="Enter your email"
-                className="bg-background/10 border-background/20 text-background placeholder:text-background/50"
-                data-testid="input-newsletter-email"
+            <div className="beehiiv-container" data-testid="newsletter-beehiiv-embed">
+              <iframe 
+                src="https://subscribe-forms.beehiiv.com/0a0b0469-a181-4561-9643-12d939e49fb0" 
+                className="beehiiv-embed" 
+                data-test-id="beehiiv-embed" 
+                frameBorder="0" 
+                scrolling="no" 
+                style={{
+                  width: '100%',
+                  minHeight: '150px',
+                  height: 'auto',
+                  margin: 0,
+                  borderRadius: '0px',
+                  backgroundColor: 'transparent',
+                  boxShadow: 'none',
+                  maxWidth: '100%'
+                }}
               />
-              <Button 
-                type="submit" 
-                className="w-full bg-gold hover:bg-gold/90 text-foreground"
-                data-testid="button-newsletter-subscribe"
-              >
-                Subscribe
-              </Button>
-            </form>
+            </div>
           </div>
         </div>
 
