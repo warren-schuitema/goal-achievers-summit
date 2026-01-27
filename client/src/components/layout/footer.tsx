@@ -16,13 +16,13 @@ export function Footer() {
             frameBorder="0" 
             scrolling="no" 
             style={{
-              width: '100%',
-              maxWidth: '600px',
-              height: '280px',
+              width: '742px',
+              height: '315px',
               margin: 0,
               borderRadius: '0px',
               backgroundColor: 'transparent',
-              boxShadow: 'none'
+              boxShadow: 'none',
+              maxWidth: '100%'
             }}
           />
         </div>
