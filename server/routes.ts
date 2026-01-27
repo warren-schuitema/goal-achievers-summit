@@ -796,19 +796,22 @@ export async function registerRoutes(
         });
       }
       
-      // Send welcome email with login credentials
-      const protocol = req.headers['x-forwarded-proto'] || 'https';
-      const host = req.headers.host || 'www.goalachieverssummit.com';
-      const baseUrl = `${protocol}://${host}`;
-      
-      await sendPortalWelcomeEmail({
-        email,
-        firstName,
-        lastName,
-        role,
-        temporaryPassword,
-        baseUrl,
-      });
+      // For potential_lead role, don't send welcome email (they don't get login access initially)
+      if (role !== "potential_lead") {
+        // Send welcome email with login credentials
+        const protocol = req.headers['x-forwarded-proto'] || 'https';
+        const host = req.headers.host || 'www.goalachieverssummit.com';
+        const baseUrl = `${protocol}://${host}`;
+        
+        await sendPortalWelcomeEmail({
+          email,
+          firstName,
+          lastName,
+          role,
+          temporaryPassword,
+          baseUrl,
+        });
+      }
       
       res.status(201).json({
         message: "User created successfully",
@@ -823,6 +826,109 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error creating user:", error);
       res.status(500).json({ error: "Failed to create user" });
+    }
+  });
+
+  // Get all potential leads
+  app.get("/api/admin/potential-leads", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const users = await storage.getUsers();
+      const potentialLeads = users.filter(u => u.role === "potential_lead");
+      res.json(potentialLeads);
+    } catch (error) {
+      console.error("Error fetching potential leads:", error);
+      res.status(500).json({ error: "Failed to fetch potential leads" });
+    }
+  });
+
+  // Update potential lead role (convert to speaker, exhibitor, vendor, partner)
+  app.patch("/api/admin/potential-leads/:id/role", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const { role } = req.body;
+      
+      const validRoles = ["speaker", "exhibitor", "vendor", "partner"];
+      if (!role || !validRoles.includes(role)) {
+        return res.status(400).json({ error: "Invalid role. Must be speaker, exhibitor, vendor, or partner." });
+      }
+      
+      const user = await storage.getUser(id);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      if (user.role !== "potential_lead") {
+        return res.status(400).json({ error: "User is not a potential lead" });
+      }
+      
+      // Update the role
+      await storage.updateUser(id, { role });
+      
+      // If converting to speaker, create speaker profile
+      if (role === "speaker") {
+        const existingSpeaker = await storage.getSpeakerByUserId(id);
+        if (!existingSpeaker) {
+          await storage.createSpeaker({
+            userId: id,
+            speakerCode: user.lastName.toLowerCase().replace(/[^a-z]/g, '').substring(0, 10) + 
+                         Math.random().toString(36).substring(2, 6),
+            speakerTier: "featured",
+            isActive: true,
+            isPubliclyVisible: false,
+          });
+        }
+      }
+      
+      // Send welcome email with new login credentials
+      const randomPart1 = crypto.randomBytes(4).toString('hex').substring(0, 8);
+      const randomPart2 = crypto.randomBytes(2).toString('hex').substring(0, 4);
+      const temporaryPassword = `${randomPart1.charAt(0).toUpperCase()}${randomPart1.slice(1)}!${randomPart2}`;
+      const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
+      
+      await storage.updateUser(id, { 
+        password: hashedPassword, 
+        requirePasswordChange: true 
+      });
+      
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers.host || 'www.goalachieverssummit.com';
+      const baseUrl = `${protocol}://${host}`;
+      
+      await sendPortalWelcomeEmail({
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role,
+        temporaryPassword,
+        baseUrl,
+      });
+      
+      res.json({ message: "Potential lead converted successfully", role });
+    } catch (error) {
+      console.error("Error converting potential lead:", error);
+      res.status(500).json({ error: "Failed to convert potential lead" });
+    }
+  });
+
+  // Delete potential lead
+  app.delete("/api/admin/potential-leads/:id", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      
+      const user = await storage.getUser(id);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      if (user.role !== "potential_lead") {
+        return res.status(400).json({ error: "User is not a potential lead" });
+      }
+      
+      await storage.deleteUser(id);
+      res.json({ message: "Potential lead deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting potential lead:", error);
+      res.status(500).json({ error: "Failed to delete potential lead" });
     }
   });
 

@@ -30,7 +30,13 @@ import {
   ChevronRight,
   ExternalLink,
   Calendar,
-  Download
+  Download,
+  UserSearch,
+  ArrowRight,
+  Trash2,
+  Mic,
+  Store,
+  Handshake
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -77,7 +83,19 @@ const typeColors: Record<string, string> = {
   exhibitor: "bg-purple-500/10 text-purple-600 border-purple-500/20",
   vendor: "bg-orange-500/10 text-orange-600 border-orange-500/20",
   partner: "bg-green-500/10 text-green-600 border-green-500/20",
+  potential_lead: "bg-amber-500/10 text-amber-600 border-amber-500/20",
 };
+
+interface PotentialLead {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  company: string | null;
+  title: string | null;
+  createdAt: string;
+}
 
 const statusColors: Record<string, string> = {
   pending: "bg-amber-500",
@@ -101,6 +119,44 @@ export default function AdminApplicationsPage() {
 
   const { data: allEvents } = useQuery<any[]>({
     queryKey: ['/api/admin/events'],
+  });
+
+  // Potential leads query
+  const { data: potentialLeads } = useQuery<PotentialLead[]>({
+    queryKey: ['/api/admin/potential-leads'],
+  });
+
+  // Convert potential lead to a role
+  const convertLeadMutation = useMutation({
+    mutationFn: async ({ id, role }: { id: string; role: string }) => {
+      return apiRequest("PATCH", `/api/admin/potential-leads/${id}/role`, { role });
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/potential-leads'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers-with-details'] });
+      toast({ 
+        title: "Lead converted", 
+        description: `Potential lead converted to ${variables.role}. Welcome email sent.` 
+      });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to convert potential lead.", variant: "destructive" });
+    }
+  });
+
+  // Delete potential lead
+  const deleteLeadMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest("DELETE", `/api/admin/potential-leads/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/potential-leads'] });
+      toast({ title: "Lead deleted", description: "Potential lead has been removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete potential lead.", variant: "destructive" });
+    }
   });
 
   const approveMutation = useMutation({
@@ -253,19 +309,156 @@ export default function AdminApplicationsPage() {
             <TabsTrigger value="exhibitor" data-testid="tab-filter-exhibitor">Exhibitors</TabsTrigger>
             <TabsTrigger value="vendor" data-testid="tab-filter-vendor">Vendors</TabsTrigger>
             <TabsTrigger value="partner" data-testid="tab-filter-partner">Partners</TabsTrigger>
+            <TabsTrigger value="potential_lead" data-testid="tab-filter-leads" className="text-amber-600">
+              <UserSearch className="h-4 w-4 mr-1" />
+              Leads ({potentialLeads?.length || 0})
+            </TabsTrigger>
           </TabsList>
         </Tabs>
 
-        <Tabs value={statusFilter} onValueChange={setStatusFilter}>
-          <TabsList>
-            <TabsTrigger value="all">All Status</TabsTrigger>
-            <TabsTrigger value="pending">Pending</TabsTrigger>
-            <TabsTrigger value="approved">Approved</TabsTrigger>
-            <TabsTrigger value="rejected">Rejected</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {typeFilter !== "potential_lead" && (
+          <Tabs value={statusFilter} onValueChange={setStatusFilter}>
+            <TabsList>
+              <TabsTrigger value="all">All Status</TabsTrigger>
+              <TabsTrigger value="pending">Pending</TabsTrigger>
+              <TabsTrigger value="approved">Approved</TabsTrigger>
+              <TabsTrigger value="rejected">Rejected</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
       </div>
 
+      {/* Potential Leads Section */}
+      {typeFilter === "potential_lead" && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-full bg-amber-500" />
+            <h2 className="font-semibold">Potential Leads</h2>
+            <Badge variant="secondary" className="ml-2">
+              {potentialLeads?.length || 0}
+            </Badge>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Track prospective speakers, exhibitors, vendors, and partners. Convert them to portal users when ready.
+          </p>
+          
+          {(!potentialLeads || potentialLeads.length === 0) ? (
+            <Card className="p-8 text-center text-muted-foreground border-dashed">
+              <UserSearch className="h-12 w-12 mx-auto mb-3 opacity-50" />
+              <p>No potential leads yet.</p>
+              <p className="text-sm mt-1">Add leads from the Users page.</p>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {potentialLeads
+                .filter(lead => 
+                  lead.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                  lead.lastName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                  lead.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                  (lead.company?.toLowerCase().includes(searchTerm.toLowerCase()) ?? false)
+                )
+                .map(lead => (
+                <Card key={lead.id} className="p-4" data-testid={`card-lead-${lead.id}`}>
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-medium">{lead.firstName} {lead.lastName}</p>
+                        <p className="text-sm text-muted-foreground">{lead.email}</p>
+                      </div>
+                      <Badge className={`${typeColors.potential_lead} border`}>
+                        <UserSearch className="h-3 w-3 mr-1" />
+                        Lead
+                      </Badge>
+                    </div>
+                    
+                    {lead.company && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Building className="h-3 w-3" />
+                        <span>{lead.company}</span>
+                        {lead.title && <span className="text-xs">({lead.title})</span>}
+                      </div>
+                    )}
+                    
+                    {lead.phone && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Phone className="h-3 w-3" />
+                        <span>{lead.phone}</span>
+                      </div>
+                    )}
+                    
+                    <div className="flex flex-wrap gap-2 pt-2 border-t">
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="flex-1"
+                        onClick={() => convertLeadMutation.mutate({ id: lead.id, role: "speaker" })}
+                        disabled={convertLeadMutation.isPending}
+                        data-testid={`button-convert-speaker-${lead.id}`}
+                      >
+                        <Mic className="h-3 w-3 mr-1" />
+                        Speaker
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="flex-1"
+                        onClick={() => convertLeadMutation.mutate({ id: lead.id, role: "exhibitor" })}
+                        disabled={convertLeadMutation.isPending}
+                        data-testid={`button-convert-exhibitor-${lead.id}`}
+                      >
+                        <Building className="h-3 w-3 mr-1" />
+                        Exhibitor
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="flex-1"
+                        onClick={() => convertLeadMutation.mutate({ id: lead.id, role: "vendor" })}
+                        disabled={convertLeadMutation.isPending}
+                        data-testid={`button-convert-vendor-${lead.id}`}
+                      >
+                        <Store className="h-3 w-3 mr-1" />
+                        Vendor
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        className="flex-1"
+                        onClick={() => convertLeadMutation.mutate({ id: lead.id, role: "partner" })}
+                        disabled={convertLeadMutation.isPending}
+                        data-testid={`button-convert-partner-${lead.id}`}
+                      >
+                        <Handshake className="h-3 w-3 mr-1" />
+                        Partner
+                      </Button>
+                    </div>
+                    <Button 
+                      size="sm" 
+                      variant="destructive"
+                      className="w-full"
+                      onClick={() => {
+                        if (confirm(`Delete ${lead.firstName} ${lead.lastName} from potential leads?`)) {
+                          deleteLeadMutation.mutate(lead.id);
+                        }
+                      }}
+                      disabled={deleteLeadMutation.isPending}
+                      data-testid={`button-delete-lead-${lead.id}`}
+                    >
+                      <Trash2 className="h-3 w-3 mr-1" />
+                      Delete Lead
+                    </Button>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Applications Section - only show when not viewing potential leads */}
+      {typeFilter !== "potential_lead" && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {(["pending", "approved", "rejected"] as const).map(status => (
           <div key={status} className="space-y-4">
@@ -364,6 +557,7 @@ export default function AdminApplicationsPage() {
           </div>
         ))}
       </div>
+      )}
 
       <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
