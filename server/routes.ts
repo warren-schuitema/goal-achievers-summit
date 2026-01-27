@@ -1271,6 +1271,35 @@ export async function registerRoutes(
     }
   });
 
+  // Mark stale pending purchases as abandoned (older than 24 hours)
+  app.post("/api/admin/purchases/mark-abandoned", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const purchases = await storage.getPurchases();
+      const now = new Date();
+      const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      
+      const stalePurchases = purchases.filter(p => 
+        p.status === 'pending' && 
+        new Date(p.createdAt) < twentyFourHoursAgo
+      );
+      
+      let markedCount = 0;
+      for (const purchase of stalePurchases) {
+        await storage.updatePurchaseStatus(purchase.id, 'abandoned');
+        markedCount++;
+      }
+      
+      res.json({ 
+        success: true, 
+        message: `Marked ${markedCount} stale purchases as abandoned`,
+        count: markedCount 
+      });
+    } catch (error) {
+      console.error("Error marking abandoned purchases:", error);
+      res.status(500).json({ error: "Failed to mark abandoned purchases" });
+    }
+  });
+
   // Get assets for admin
   app.get("/api/admin/assets", requireRole("admin"), async (req: Request, res: Response) => {
     try {

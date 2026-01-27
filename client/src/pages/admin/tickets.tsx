@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -30,10 +30,13 @@ import {
   CheckCircle,
   Clock,
   XCircle,
-  Download
+  Download,
+  ShoppingCartIcon
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 interface PurchaseData {
   id: string;
@@ -71,12 +74,14 @@ const tierColors: Record<string, string> = {
 const statusIcons: Record<string, typeof CheckCircle> = {
   confirmed: CheckCircle,
   pending: Clock,
+  abandoned: ShoppingCartIcon,
   failed: XCircle,
 };
 
 const statusColors: Record<string, string> = {
   confirmed: "text-green-600",
   pending: "text-yellow-600",
+  abandoned: "text-orange-600",
   failed: "text-red-600",
 };
 
@@ -84,6 +89,7 @@ export default function AdminTicketsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [eventFilter, setEventFilter] = useState<string>("all");
   const [tierFilter, setTierFilter] = useState<string>("all");
+  const { toast } = useToast();
 
   const { data: purchases, isLoading: purchasesLoading } = useQuery<PurchaseData[]>({
     queryKey: ['/api/admin/purchases-with-details'],
@@ -91,6 +97,27 @@ export default function AdminTicketsPage() {
 
   const { data: events } = useQuery<EventData[]>({
     queryKey: ['/api/admin/events'],
+  });
+
+  const markAbandonedMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('/api/admin/purchases/mark-abandoned', { method: 'POST' });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/purchases-with-details'] });
+      toast({
+        title: "Abandoned Checkouts Marked",
+        description: data.message,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to mark abandoned checkouts",
+        variant: "destructive",
+      });
+    },
   });
 
   const filteredPurchases = purchases?.filter(purchase => {
@@ -107,6 +134,8 @@ export default function AdminTicketsPage() {
 
   const totalTickets = purchases?.reduce((sum, p) => sum + p.quantity, 0) || 0;
   const confirmedTickets = purchases?.filter(p => p.status === 'confirmed').reduce((sum, p) => sum + p.quantity, 0) || 0;
+  const abandonedCount = purchases?.filter(p => p.status === 'abandoned').length || 0;
+  const pendingCount = purchases?.filter(p => p.status === 'pending').length || 0;
   const totalRevenue = purchases?.filter(p => p.status === 'confirmed').reduce((sum, p) => sum + parseFloat(p.totalAmount), 0) || 0;
   const ticketsWithCodes = purchases?.filter(p => p.speakerCode).reduce((sum, p) => sum + p.quantity, 0) || 0;
 
@@ -135,13 +164,24 @@ export default function AdminTicketsPage() {
             View all ticket purchases and speaker code attributions.
           </p>
         </div>
-        <Button onClick={handleDownloadCSV} variant="outline" data-testid="button-download-tickets-csv">
-          <Download className="h-4 w-4 mr-2" />
-          Export CSV
-        </Button>
+        <div className="flex gap-2">
+          <Button 
+            onClick={() => markAbandonedMutation.mutate()} 
+            variant="outline"
+            disabled={markAbandonedMutation.isPending}
+            data-testid="button-mark-abandoned"
+          >
+            <ShoppingCartIcon className="h-4 w-4 mr-2" />
+            {markAbandonedMutation.isPending ? "Marking..." : "Mark Abandoned Carts"}
+          </Button>
+          <Button onClick={handleDownloadCSV} variant="outline" data-testid="button-download-tickets-csv">
+            <Download className="h-4 w-4 mr-2" />
+            Export CSV
+          </Button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <Card className="p-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
             <Ticket className="h-4 w-4" />
@@ -157,18 +197,25 @@ export default function AdminTicketsPage() {
           <p className="text-2xl font-bold">{confirmedTickets}</p>
         </Card>
         <Card className="p-4">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
-            <DollarSign className="h-4 w-4" />
-            Total Revenue
+          <div className="flex items-center gap-2 text-sm text-yellow-600 mb-1">
+            <Clock className="h-4 w-4" />
+            Pending
           </div>
-          <p className="text-2xl font-bold">${totalRevenue.toLocaleString()}</p>
+          <p className="text-2xl font-bold">{pendingCount}</p>
         </Card>
         <Card className="p-4">
-          <div className="flex items-center gap-2 text-sm text-blue-600 mb-1">
-            <Code className="h-4 w-4" />
-            With Speaker Code
+          <div className="flex items-center gap-2 text-sm text-orange-600 mb-1">
+            <ShoppingCartIcon className="h-4 w-4" />
+            Abandoned
           </div>
-          <p className="text-2xl font-bold">{ticketsWithCodes}</p>
+          <p className="text-2xl font-bold">{abandonedCount}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
+            <DollarSign className="h-4 w-4" />
+            Revenue
+          </div>
+          <p className="text-2xl font-bold">${totalRevenue.toLocaleString()}</p>
         </Card>
       </div>
 
