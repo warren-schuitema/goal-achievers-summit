@@ -43,7 +43,8 @@ import {
   UserPlus,
   Loader2,
   Globe,
-  EyeOff
+  EyeOff,
+  UserSearch
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
@@ -70,6 +71,7 @@ const roleColors: Record<string, string> = {
   vendor: "bg-orange-500/10 text-orange-600 border-orange-500/20",
   partner: "bg-green-500/10 text-green-600 border-green-500/20",
   attendee: "bg-gray-500/10 text-gray-600 border-gray-500/20",
+  potential_lead: "bg-amber-500/10 text-amber-600 border-amber-500/20",
 };
 
 const roleIcons: Record<string, typeof User> = {
@@ -79,6 +81,7 @@ const roleIcons: Record<string, typeof User> = {
   vendor: Store,
   partner: Handshake,
   attendee: User,
+  potential_lead: UserSearch,
 };
 
 export default function AdminUsersPage() {
@@ -199,7 +202,7 @@ export default function AdminUsersPage() {
               <DialogHeader>
                 <DialogTitle>Create New Portal User</DialogTitle>
                 <DialogDescription>
-                  Add a new speaker, exhibitor, vendor, partner, or admin. They will receive an email with login credentials.
+                  Add a new speaker, exhibitor, vendor, partner, admin, or potential lead. Portal users will receive an email with login credentials.
                 </DialogDescription>
               </DialogHeader>
               
@@ -312,6 +315,12 @@ export default function AdminUsersPage() {
                         <div className="flex items-center gap-2">
                           <Shield className="h-4 w-4" />
                           Admin
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="potential_lead">
+                        <div className="flex items-center gap-2">
+                          <UserSearch className="h-4 w-4" />
+                          Potential Lead
                         </div>
                       </SelectItem>
                     </SelectContent>

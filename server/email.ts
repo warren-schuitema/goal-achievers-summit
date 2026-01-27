@@ -322,6 +322,102 @@ export async function sendApplicationConfirmation(data: ApplicationData): Promis
   }
 }
 
+// Send rejection email when application is denied
+export async function sendApplicationRejectionEmail(data: {
+  email: string;
+  firstName: string;
+  lastName: string;
+  applicationType: string;
+}): Promise<boolean> {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.log("Email sending skipped - no API key configured");
+      return false;
+    }
+
+    const typeLabel = typeLabels[data.applicationType] || data.applicationType;
+
+    const emailHtml = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background: linear-gradient(135deg, #D4AF37 0%, #B8860B 100%); padding: 30px; text-align: center;">
+          <h1 style="color: white; margin: 0;">Goal Achievers Summit 2026</h1>
+          <p style="color: rgba(255,255,255,0.9); margin: 10px 0 0 0;">Application Update</p>
+        </div>
+        
+        <div style="padding: 30px; background: #f9f9f9;">
+          <p style="font-size: 16px; color: #333;">Dear ${data.firstName},</p>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            Thank you for your interest in becoming a <strong>${typeLabel}</strong> at the Goal Achievers Summit 2026. 
+            We truly appreciate the time you invested in submitting your application.
+          </p>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            After careful consideration, we have decided to go in a different direction for this year's summit. 
+            This was a difficult decision, as we received many outstanding applications.
+          </p>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            We want you to know that this decision does not reflect on your qualifications or abilities. 
+            We encourage you to stay connected with us and consider applying for future events.
+          </p>
+          
+          <div style="background: white; padding: 20px; border-radius: 8px; margin: 25px 0; border-left: 4px solid #D4AF37;">
+            <h3 style="color: #333; margin: 0 0 10px 0;">Stay Connected</h3>
+            <p style="color: #666; margin: 0; line-height: 1.6;">
+              Follow us on social media and subscribe to our newsletter to hear about future opportunities 
+              with the Goal Achievers Summit.
+            </p>
+          </div>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            If you have any questions, please don't hesitate to reach out to us at 
+            <a href="mailto:info@goalachieverssummit.com" style="color: #D4AF37;">info@goalachieverssummit.com</a>.
+          </p>
+          
+          <p style="font-size: 16px; color: #333; margin-top: 30px;">
+            We wish you continued success in all your endeavors.
+          </p>
+          
+          <p style="font-size: 16px; color: #333;">
+            Warm regards,<br>
+            <strong>The Goal Achievers Summit Team</strong>
+          </p>
+        </div>
+        
+        <div style="background: #333; color: #999; padding: 20px; text-align: center; font-size: 12px;">
+          <p style="margin: 0;">Goal Achievers Summit 2026</p>
+          <p style="margin: 10px 0 0 0;">
+            <a href="https://goalachieverssummit.com" style="color: #D4AF37;">goalachieverssummit.com</a>
+          </p>
+          <p style="margin: 15px 0 0 0; font-size: 11px; color: #666;">
+            You received this email regarding your application to the Goal Achievers Summit.
+          </p>
+        </div>
+      </div>
+    `;
+
+    const result = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: data.email,
+      subject: `Application Update - Goal Achievers Summit 2026`,
+      html: emailHtml,
+    });
+
+    if (result.error) {
+      console.error(`[EMAIL ALERT] Failed to send rejection email to ${data.email}:`, result.error);
+      return false;
+    }
+
+    console.log(`Rejection email sent to ${data.email} (id: ${result.data?.id})`);
+    return true;
+  } catch (error) {
+    console.error("[EMAIL ALERT] Error sending rejection email:", error);
+    return false;
+  }
+}
+
 interface AdminWelcomeData {
   firstName: string;
   lastName: string;

@@ -8,7 +8,7 @@ import {
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
-import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail, sendPortalWelcomeEmail, sendPasswordResetEmail } from "./email";
+import { sendApplicationNotification, sendApplicationConfirmation, sendInvitationEmail, sendPortalWelcomeEmail, sendPasswordResetEmail, sendApplicationRejectionEmail } from "./email";
 import { syncEventDecisionsToHubSpot } from "./hubspot";
 import crypto from "crypto";
 import { registerObjectStorageRoutes, ObjectStorageService, ObjectNotFoundError } from "./replit_integrations/object_storage";
@@ -1962,6 +1962,18 @@ export async function registerRoutes(
       
       if (!application) {
         return res.status(404).json({ error: "Application not found" });
+      }
+
+      // When rejecting an application, send a polite rejection email
+      if (status === "rejected") {
+        sendApplicationRejectionEmail({
+          email: application.email,
+          firstName: application.firstName,
+          lastName: application.lastName,
+          applicationType: application.applicationType,
+        }).catch(err => {
+          console.error('[EMAIL ALERT] Failed to send rejection email:', err);
+        });
       }
 
       // When approving an application, create an invitation token and send email

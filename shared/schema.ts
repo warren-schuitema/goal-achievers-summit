@@ -3,7 +3,7 @@ import { pgTable, text, varchar, integer, boolean, timestamp, decimal, pgEnum } 
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const userRoleEnum = pgEnum("user_role", ["admin", "speaker", "exhibitor", "vendor", "partner", "attendee"]);
+export const userRoleEnum = pgEnum("user_role", ["admin", "speaker", "exhibitor", "vendor", "partner", "attendee", "potential_lead"]);
 export const applicationStatusEnum = pgEnum("application_status", ["pending", "approved", "rejected"]);
 export const eventDecisionStatusEnum = pgEnum("event_decision_status", ["pending", "approved", "denied"]);
 export const eventTypeEnum = pgEnum("event_type", ["regional", "main"]);
@@ -299,8 +299,8 @@ export const adminCreateUserSchema = z.object({
   phone: z.string().optional().nullable(),
   company: z.string().optional().nullable(),
   title: z.string().optional().nullable(),
-  role: z.enum(["speaker", "exhibitor", "vendor", "partner", "admin"], {
-    errorMap: () => ({ message: "Role must be speaker, exhibitor, vendor, partner, or admin" }),
+  role: z.enum(["speaker", "exhibitor", "vendor", "partner", "admin", "potential_lead"], {
+    errorMap: () => ({ message: "Role must be speaker, exhibitor, vendor, partner, admin, or potential_lead" }),
   }),
 });
 export type AdminCreateUser = z.infer<typeof adminCreateUserSchema>;
