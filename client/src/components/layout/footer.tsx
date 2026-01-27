@@ -6,7 +6,29 @@ export function Footer() {
   return (
     <footer className="bg-foreground text-background">
       <div className="max-w-7xl mx-auto px-6 md:px-8 py-16 md:py-20">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
+        {/* Newsletter signup - full width at top */}
+        <div className="flex justify-center mb-12">
+          <iframe 
+            src="https://subscribe-forms.beehiiv.com/0a0b0469-a181-4561-9643-12d939e49fb0" 
+            className="beehiiv-embed" 
+            data-test-id="beehiiv-embed"
+            data-testid="newsletter-beehiiv-embed"
+            frameBorder="0" 
+            scrolling="no" 
+            style={{
+              width: '100%',
+              maxWidth: '600px',
+              height: '280px',
+              margin: 0,
+              borderRadius: '0px',
+              backgroundColor: 'transparent',
+              boxShadow: 'none'
+            }}
+          />
+        </div>
+
+        {/* Three columns below */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
           <div className="space-y-6">
             <img src={logoLight} alt="Goal Achievers Summit" className="h-10" />
             <p className="text-sm text-background/70 leading-relaxed">
@@ -108,26 +130,6 @@ export function Footer() {
                 </Link>
               </li>
             </ul>
-          </div>
-
-          <div className="flex items-start">
-            <iframe 
-              src="https://subscribe-forms.beehiiv.com/0a0b0469-a181-4561-9643-12d939e49fb0" 
-              className="beehiiv-embed" 
-              data-test-id="beehiiv-embed"
-              data-testid="newsletter-beehiiv-embed"
-              frameBorder="0" 
-              scrolling="no" 
-              style={{
-                width: '280px',
-                height: '315px',
-                margin: 0,
-                borderRadius: '0px',
-                backgroundColor: 'transparent',
-                boxShadow: 'none',
-                maxWidth: '100%'
-              }}
-            />
           </div>
         </div>
 
