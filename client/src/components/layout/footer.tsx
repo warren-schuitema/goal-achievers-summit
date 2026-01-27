@@ -110,29 +110,24 @@ export function Footer() {
             </ul>
           </div>
 
-          <div>
-            <h3 className="font-semibold text-lg mb-6">Stay Updated</h3>
-            <p className="text-sm text-background/70 mb-4">
-              Subscribe to receive updates about upcoming events and speaker announcements.
-            </p>
-            <div className="beehiiv-container" data-testid="newsletter-beehiiv-embed">
-              <iframe 
-                src="https://subscribe-forms.beehiiv.com/0a0b0469-a181-4561-9643-12d939e49fb0" 
-                className="beehiiv-embed" 
-                data-test-id="beehiiv-embed" 
-                frameBorder="0" 
-                scrolling="no" 
-                style={{
-                  width: '742px',
-                  height: '315px',
-                  margin: 0,
-                  borderRadius: '0px',
-                  backgroundColor: 'transparent',
-                  boxShadow: 'none',
-                  maxWidth: '100%'
-                }}
-              />
-            </div>
+          <div className="flex items-start">
+            <iframe 
+              src="https://subscribe-forms.beehiiv.com/0a0b0469-a181-4561-9643-12d939e49fb0" 
+              className="beehiiv-embed" 
+              data-test-id="beehiiv-embed"
+              data-testid="newsletter-beehiiv-embed"
+              frameBorder="0" 
+              scrolling="no" 
+              style={{
+                width: '280px',
+                height: '315px',
+                margin: 0,
+                borderRadius: '0px',
+                backgroundColor: 'transparent',
+                boxShadow: 'none',
+                maxWidth: '100%'
+              }}
+            />
           </div>
         </div>
 
