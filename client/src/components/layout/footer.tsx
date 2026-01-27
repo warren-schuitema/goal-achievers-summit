@@ -123,9 +123,8 @@ export function Footer() {
                 frameBorder="0" 
                 scrolling="no" 
                 style={{
-                  width: '100%',
-                  minHeight: '150px',
-                  height: 'auto',
+                  width: '742px',
+                  height: '315px',
                   margin: 0,
                   borderRadius: '0px',
                   backgroundColor: 'transparent',
