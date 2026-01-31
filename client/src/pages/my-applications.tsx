@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Calendar, MapPin, CheckCircle2, XCircle, Clock, FileText, Building, LogIn } from "lucide-react";
+import { Loader2, Calendar, MapPin, CheckCircle2, XCircle, Clock, FileText, Building, LogIn, Home, LogOut } from "lucide-react";
 import { format } from "date-fns";
-import { Link, Redirect } from "wouter";
+import { Link, Redirect, useLocation } from "wouter";
+import { apiRequest } from "@/lib/queryClient";
 import {
   Accordion,
   AccordionContent,
@@ -182,6 +183,7 @@ function ApplicationStatusCard({ application }: { application: Application }) {
 }
 
 export default function MyApplicationsPage() {
+  const [, setLocation] = useLocation();
   const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
     queryKey: ['/api/auth/me'],
   });
@@ -189,6 +191,15 @@ export default function MyApplicationsPage() {
   const { data: applications, isLoading: applicationsLoading, error } = useQuery<Application[]>({
     queryKey: ['/api/my-applications'],
     enabled: !!profile?.user,
+  });
+  
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/auth/logout");
+    },
+    onSuccess: () => {
+      setLocation("/");
+    },
   });
   
   const isLoading = profileLoading || applicationsLoading;
@@ -224,6 +235,33 @@ export default function MyApplicationsPage() {
 
   return (
     <div className="min-h-screen bg-background">
+      {/* Navigation Header */}
+      <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-2 text-foreground hover:text-gold-dark transition-colors">
+            <Home className="h-5 w-5" />
+            <span className="font-medium">Return to Home</span>
+          </Link>
+          <div className="flex items-center gap-2">
+            {profile?.user && (
+              <span className="text-sm text-muted-foreground hidden sm:inline">
+                {profile.user.firstName} {profile.user.lastName}
+              </span>
+            )}
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => logoutMutation.mutate()}
+              disabled={logoutMutation.isPending}
+              data-testid="button-logout"
+            >
+              <LogOut className="h-4 w-4 mr-2" />
+              Logout
+            </Button>
+          </div>
+        </div>
+      </header>
+      
       <div className="max-w-4xl mx-auto px-4 py-12">
         <div className="mb-8">
           <h1 className="text-2xl md:text-3xl font-bold font-display" data-testid="page-title">

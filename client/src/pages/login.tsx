@@ -83,7 +83,12 @@ export default function LoginPage() {
       }
       
       // Determine the redirect path based on role
-      const redirectPath = getRedirectPath(data.user?.role);
+      const role = data.user?.role;
+      const redirectPath = getRedirectPath(role);
+      
+      // Debug logging for production troubleshooting
+      console.log("[Login] User role:", role);
+      console.log("[Login] Redirect path:", redirectPath);
       
       toast({
         title: "Welcome back!",
