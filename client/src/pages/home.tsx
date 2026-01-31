@@ -8,6 +8,7 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { FeatureCard } from "@/components/ui/feature-card";
 import { TestimonialCard } from "@/components/ui/testimonial-card";
 import { SpeakerCard } from "@/components/ui/speaker-card";
+import { EventPartnersSection } from "@/components/event-partners-section";
 import { events2026 } from "@/lib/constants";
 import heroImage1 from "@assets/generated_images/conference_sunrise_collaboration.png";
 import heroImage2 from "@assets/generated_images/speaker_inspiring_audience.png";
@@ -227,6 +228,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <EventPartnersSection className="bg-muted/30" />
 
       <section className="py-16 md:py-24 bg-gold-dark text-white">
         <div className="max-w-4xl mx-auto px-6 md:px-8 text-center">

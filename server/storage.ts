@@ -1,7 +1,7 @@
 import {
   users, events, speakers, eventSpeakers, speakerAllocations, speakerCodeAllocations, purchases,
   purchaseAttributions, applications, applicationEventAssignments, assets, updates, auditLogs, invitationTokens,
-  passwordResetTokens,
+  passwordResetTokens, partnerBranding,
   type User, type InsertUser, type Event, type InsertEvent,
   type Speaker, type InsertSpeaker, type Application, type InsertApplication,
   type Purchase, type InsertPurchase, type Asset, type InsertAsset,
@@ -11,7 +11,8 @@ import {
   type EventSpeaker, type InsertEventSpeaker, type AuditLog, type InsertAuditLog,
   type InvitationToken, type InsertInvitationToken,
   type PasswordResetToken, type InsertPasswordResetToken,
-  type ApplicationEventAssignment, type InsertApplicationEventAssignment
+  type ApplicationEventAssignment, type InsertApplicationEventAssignment,
+  type PartnerBranding, type InsertPartnerBranding
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -110,6 +111,14 @@ export interface IStorage {
   createPasswordResetToken(data: { userId: string; token: string; expiresAt: Date }): Promise<PasswordResetToken>;
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
   markPasswordResetTokenUsed(id: string): Promise<PasswordResetToken | undefined>;
+  
+  // Partner branding methods
+  getPartnerBranding(userId: string): Promise<PartnerBranding | undefined>;
+  getPartnerBrandingById(id: string): Promise<PartnerBranding | undefined>;
+  createPartnerBranding(data: InsertPartnerBranding): Promise<PartnerBranding>;
+  updatePartnerBranding(userId: string, data: Partial<InsertPartnerBranding>): Promise<PartnerBranding | undefined>;
+  getApprovedPartnerBrandings(): Promise<(PartnerBranding & { user: { id: string; firstName: string; lastName: string; company: string | null; role: string } })[]>;
+  getAllPartnerBrandings(): Promise<(PartnerBranding & { user: { id: string; firstName: string; lastName: string; company: string | null; role: string } })[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -706,6 +715,68 @@ export class DatabaseStorage implements IStorage {
       .where(eq(passwordResetTokens.id, id))
       .returning();
     return token || undefined;
+  }
+
+  // Partner branding methods
+  async getPartnerBranding(userId: string): Promise<PartnerBranding | undefined> {
+    const [branding] = await db.select().from(partnerBranding).where(eq(partnerBranding.userId, userId));
+    return branding || undefined;
+  }
+
+  async getPartnerBrandingById(id: string): Promise<PartnerBranding | undefined> {
+    const [branding] = await db.select().from(partnerBranding).where(eq(partnerBranding.id, id));
+    return branding || undefined;
+  }
+
+  async createPartnerBranding(data: InsertPartnerBranding): Promise<PartnerBranding> {
+    const [branding] = await db.insert(partnerBranding).values(data).returning();
+    return branding;
+  }
+
+  async updatePartnerBranding(userId: string, data: Partial<InsertPartnerBranding>): Promise<PartnerBranding | undefined> {
+    const [branding] = await db.update(partnerBranding)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(partnerBranding.userId, userId))
+      .returning();
+    return branding || undefined;
+  }
+
+  async getApprovedPartnerBrandings(): Promise<(PartnerBranding & { user: { id: string; firstName: string; lastName: string; company: string | null; role: string } })[]> {
+    const results = await db.select({
+      branding: partnerBranding,
+      user: {
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        company: users.company,
+        role: users.role,
+      },
+    })
+    .from(partnerBranding)
+    .innerJoin(users, eq(partnerBranding.userId, users.id))
+    .where(and(
+      eq(partnerBranding.displayOnWebsite, true),
+      eq(partnerBranding.approvedForDisplay, true)
+    ));
+    
+    return results.map(r => ({ ...r.branding, user: r.user }));
+  }
+
+  async getAllPartnerBrandings(): Promise<(PartnerBranding & { user: { id: string; firstName: string; lastName: string; company: string | null; role: string } })[]> {
+    const results = await db.select({
+      branding: partnerBranding,
+      user: {
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        company: users.company,
+        role: users.role,
+      },
+    })
+    .from(partnerBranding)
+    .innerJoin(users, eq(partnerBranding.userId, users.id));
+    
+    return results.map(r => ({ ...r.branding, user: r.user }));
   }
 }
 

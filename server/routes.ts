@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { z } from "zod";
 import { 
   insertApplicationSchema, insertUserSchema, adminCreateUserSchema,
-  calculatePayoutTier, events2026 
+  calculatePayoutTier, events2026, insertPartnerBrandingSchema
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
@@ -3537,6 +3537,177 @@ export async function registerRoutes(
           stack: errorStack?.split('\n').slice(0, 5).join('\n'),
         }
       });
+    }
+  });
+
+  // ==================== Partner Branding Routes ====================
+  
+  // Get public approved partner brandings for display on website
+  app.get("/api/public/partners", async (req: Request, res: Response) => {
+    try {
+      const partners = await storage.getApprovedPartnerBrandings();
+      res.json(partners);
+    } catch (error) {
+      console.error("Error fetching approved partners:", error);
+      res.status(500).json({ error: "Failed to fetch partners" });
+    }
+  });
+
+  // Get current user's partner branding (for partners/exhibitors/vendors)
+  app.get("/api/partner/branding", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user || !["exhibitor", "vendor", "partner"].includes(user.role)) {
+        return res.status(403).json({ error: "Access denied. Partner role required." });
+      }
+
+      let branding = await storage.getPartnerBranding(userId);
+      
+      // Create branding record if it doesn't exist
+      if (!branding) {
+        branding = await storage.createPartnerBranding({
+          userId,
+          displayOnWebsite: true,
+        });
+      }
+
+      res.json(branding);
+    } catch (error) {
+      console.error("Error fetching partner branding:", error);
+      res.status(500).json({ error: "Failed to fetch partner branding" });
+    }
+  });
+
+  // Update current user's partner branding
+  const updatePartnerBrandingSchema = insertPartnerBrandingSchema.omit({ userId: true }).partial();
+  
+  app.patch("/api/partner/branding", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user || !["exhibitor", "vendor", "partner"].includes(user.role)) {
+        return res.status(403).json({ error: "Access denied. Partner role required." });
+      }
+
+      const validation = updatePartnerBrandingSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ error: "Invalid input", details: validation.error.errors });
+      }
+      
+      const { logoUrl, websiteUrl, facebookUrl, instagramUrl, linkedinUrl, twitterUrl, youtubeUrl, displayOnWebsite } = validation.data;
+      
+      // Check if branding exists, create if not
+      let branding = await storage.getPartnerBranding(userId);
+      if (!branding) {
+        branding = await storage.createPartnerBranding({
+          userId,
+          logoUrl,
+          websiteUrl,
+          facebookUrl,
+          instagramUrl,
+          linkedinUrl,
+          twitterUrl,
+          youtubeUrl,
+          displayOnWebsite: displayOnWebsite ?? true,
+        });
+      } else {
+        branding = await storage.updatePartnerBranding(userId, {
+          logoUrl,
+          websiteUrl,
+          facebookUrl,
+          instagramUrl,
+          linkedinUrl,
+          twitterUrl,
+          youtubeUrl,
+          displayOnWebsite,
+        });
+      }
+
+      res.json(branding);
+    } catch (error) {
+      console.error("Error updating partner branding:", error);
+      res.status(500).json({ error: "Failed to update partner branding" });
+    }
+  });
+
+  // Admin: Get all partner brandings
+  app.get("/api/admin/partner-brandings", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const brandings = await storage.getAllPartnerBrandings();
+      res.json(brandings);
+    } catch (error) {
+      console.error("Error fetching all partner brandings:", error);
+      res.status(500).json({ error: "Failed to fetch partner brandings" });
+    }
+  });
+
+  // Admin: Approve/disapprove partner branding for display
+  const approvalSchema = z.object({
+    approvedForDisplay: z.boolean(),
+  });
+  
+  app.patch("/api/admin/partner-brandings/:id/approval", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      
+      const validation = approvalSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ error: "Invalid input", details: validation.error.errors });
+      }
+      
+      const { approvedForDisplay } = validation.data;
+      
+      const branding = await storage.getPartnerBrandingById(id);
+      if (!branding) {
+        return res.status(404).json({ error: "Partner branding not found" });
+      }
+      
+      const updated = await storage.updatePartnerBranding(branding.userId, { approvedForDisplay });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating partner branding approval:", error);
+      res.status(500).json({ error: "Failed to update partner branding approval" });
+    }
+  });
+
+  // Partner logo upload URL
+  app.post("/api/partner/logo-upload-url", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user || !["exhibitor", "vendor", "partner"].includes(user.role)) {
+        return res.status(403).json({ error: "Access denied. Partner role required." });
+      }
+
+      const { filename, contentType } = req.body;
+      if (!filename || !contentType) {
+        return res.status(400).json({ error: "Filename and content type are required" });
+      }
+
+      // Use object storage for logo upload
+      const { Client } = await import("@replit/object-storage");
+      const client = new Client();
+      
+      const key = `.private/partner-logos/${userId}/${Date.now()}-${filename}`;
+      const { uploadUrl, publicUrl } = await client.getUploadUrl(key);
+      
+      res.json({ uploadUrl, publicUrl, key });
+    } catch (error) {
+      console.error("Error generating upload URL:", error);
+      res.status(500).json({ error: "Failed to generate upload URL" });
     }
   });
 

@@ -377,6 +377,31 @@ export const events2026 = [
   { city: "Orlando", state: "FL", region: "International", date: "2026-12-29", endDate: "2026-12-30", type: "main" },
 ] as const;
 
+// Partner branding - stores logo and social links for exhibitors, vendors, and partners
+export const partnerBranding = pgTable("partner_branding", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  logoUrl: text("logo_url"),
+  websiteUrl: text("website_url"),
+  facebookUrl: text("facebook_url"),
+  instagramUrl: text("instagram_url"),
+  linkedinUrl: text("linkedin_url"),
+  twitterUrl: text("twitter_url"),
+  youtubeUrl: text("youtube_url"),
+  displayOnWebsite: boolean("display_on_website").default(false),
+  approvedForDisplay: boolean("approved_for_display").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const partnerBrandingRelations = relations(partnerBranding, ({ one }) => ({
+  user: one(users, { fields: [partnerBranding.userId], references: [users.id] }),
+}));
+
+export const insertPartnerBrandingSchema = createInsertSchema(partnerBranding).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertPartnerBranding = z.infer<typeof insertPartnerBrandingSchema>;
+export type PartnerBranding = typeof partnerBranding.$inferSelect;
+
 // Calculate ticket tier based on days until event
 // Founder's Rate: 60+ days before event
 // Early Bird Rate: 59-30 days before event

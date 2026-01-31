@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MainLayout } from "@/components/layout/main-layout";
 import { SectionHeader } from "@/components/ui/section-header";
+import { EventPartnersSection } from "@/components/event-partners-section";
 
 const partnershipTypes = [
   {
@@ -239,6 +240,12 @@ export default function PartnershipsPage() {
           </div>
         </div>
       </section>
+
+      <EventPartnersSection 
+        title="Our Partners" 
+        description="These amazing companies are already partnering with Goal Achievers Summit 2026."
+        className="bg-muted/30"
+      />
 
       <section className="py-16 md:py-24 bg-gold-dark text-white">
         <div className="max-w-4xl mx-auto px-6 md:px-8 text-center">

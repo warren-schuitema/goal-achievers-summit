@@ -30,6 +30,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 function getRedirectPath(role: string | undefined): string {
   if (role === "admin") return "/admin";
   if (role === "speaker") return "/speaker-hub";
+  if (role === "exhibitor" || role === "vendor" || role === "partner") return "/partner-portal";
   return "/my-applications";
 }
 

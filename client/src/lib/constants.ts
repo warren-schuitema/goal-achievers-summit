@@ -161,6 +161,13 @@ export const speakerHubLinks = [
   { href: "/speaker-hub/presentation", label: "Your Presentation", icon: "Presentation" },
 ];
 
+export const partnerPortalLinks = [
+  { href: "/partner-portal", label: "Dashboard", icon: "LayoutDashboard" },
+  { href: "/partner-portal/branding", label: "Logo & Branding", icon: "Image" },
+  { href: "/partner-portal/account-settings", label: "Account Settings", icon: "UserCheck" },
+  { href: "/partner-portal/materials", label: "Promotional Materials", icon: "Download" },
+];
+
 export const adminLinks = [
   { href: "/admin", label: "Dashboard", icon: "LayoutDashboard" },
   { href: "/admin/events", label: "Events", icon: "Calendar" },
