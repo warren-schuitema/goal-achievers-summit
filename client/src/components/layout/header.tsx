@@ -52,6 +52,10 @@ export function Header() {
         return '/admin';
       case 'speaker':
         return '/speaker-hub';
+      case 'partner':
+      case 'exhibitor':
+      case 'vendor':
+        return '/partner-portal';
       default:
         return '/my-applications';
     }

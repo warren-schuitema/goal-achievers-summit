@@ -1992,6 +1992,40 @@ export async function registerRoutes(
     }
   });
 
+  // Update user profile
+  app.patch("/api/user/profile", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { firstName, lastName, phone, company, title, bio } = req.body;
+      
+      if (!firstName || !lastName) {
+        return res.status(400).json({ error: "First name and last name are required" });
+      }
+
+      const updatedUser = await storage.updateUserProfile(userId, {
+        firstName,
+        lastName,
+        phone: phone || null,
+        company: company || null,
+        title: title || null,
+        bio: bio || null,
+      });
+
+      if (!updatedUser) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      res.json({ success: true, user: updatedUser });
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      res.status(500).json({ error: "Failed to update profile" });
+    }
+  });
+
   // Delete account
   app.delete("/api/auth/delete-account", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
@@ -3703,6 +3737,8 @@ export async function registerRoutes(
       
       // Normalize the URL to get the object path
       const objectPath = objectStorageService.normalizeObjectEntityPath(uploadUrl);
+      console.log("Generated upload URL:", uploadUrl);
+      console.log("Normalized object path:", objectPath);
       
       res.json({ uploadUrl, objectPath });
     } catch (error) {
