@@ -100,21 +100,34 @@ export default function BrandingPage({ profile }: BrandingProps) {
 
     setUploading(true);
     try {
+      // Step 1: Get signed upload URL and object path from backend
       const response = await apiRequest("POST", "/api/partner/logo-upload-url", {
         filename: file.name,
         contentType: file.type,
       });
-      const { uploadUrl, publicUrl } = await response.json();
+      const { uploadUrl, objectPath } = await response.json();
 
-      await fetch(uploadUrl, {
+      // Step 2: Upload the file to the signed URL
+      const uploadResponse = await fetch(uploadUrl, {
         method: "PUT",
         body: file,
         headers: {
           "Content-Type": file.type,
         },
       });
+      
+      if (!uploadResponse.ok) {
+        throw new Error("Failed to upload file to storage");
+      }
 
-      await updateBrandingMutation.mutateAsync({ logoUrl: publicUrl });
+      // Step 3: Confirm upload and set ACL to public
+      const confirmResponse = await apiRequest("POST", "/api/partner/confirm-logo-upload", {
+        objectPath,
+      });
+      const { logoUrl } = await confirmResponse.json();
+      
+      // Step 4: Save the logo URL to branding
+      await updateBrandingMutation.mutateAsync({ logoUrl });
       
       toast({
         title: "Logo uploaded",

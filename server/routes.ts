@@ -3697,17 +3697,53 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Filename and content type are required" });
       }
 
-      // Use object storage for logo upload
-      const { Client } = await import("@replit/object-storage");
-      const client = new Client();
+      // Use ObjectStorageService to generate a signed upload URL
+      const objectStorageService = new ObjectStorageService();
+      const uploadUrl = await objectStorageService.getObjectEntityUploadURL();
       
-      const key = `.private/partner-logos/${userId}/${Date.now()}-${filename}`;
-      const { uploadUrl, publicUrl } = await client.getUploadUrl(key);
+      // Normalize the URL to get the object path
+      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadUrl);
       
-      res.json({ uploadUrl, publicUrl, key });
+      res.json({ uploadUrl, objectPath });
     } catch (error) {
       console.error("Error generating upload URL:", error);
       res.status(500).json({ error: "Failed to generate upload URL" });
+    }
+  });
+  
+  // Confirm logo upload and set ACL to public
+  app.post("/api/partner/confirm-logo-upload", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user || !["exhibitor", "vendor", "partner"].includes(user.role)) {
+        return res.status(403).json({ error: "Access denied. Partner role required." });
+      }
+
+      const { objectPath } = req.body;
+      if (!objectPath) {
+        return res.status(400).json({ error: "Object path is required" });
+      }
+
+      // Validate object path format to prevent arbitrary objects from being made public
+      if (!objectPath.startsWith('/objects/uploads/')) {
+        return res.status(400).json({ error: "Invalid object path" });
+      }
+
+      // Set ACL to public so the logo can be displayed on public pages
+      const objectStorageService = new ObjectStorageService();
+      const normalizedPath = await objectStorageService.trySetObjectEntityAclPolicy(objectPath, {
+        visibility: "public",
+      });
+      
+      res.json({ logoUrl: normalizedPath });
+    } catch (error) {
+      console.error("Error confirming logo upload:", error);
+      res.status(500).json({ error: "Failed to confirm logo upload" });
     }
   });
 
