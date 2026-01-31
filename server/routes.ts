@@ -3737,8 +3737,6 @@ export async function registerRoutes(
       
       // Normalize the URL to get the object path
       const objectPath = objectStorageService.normalizeObjectEntityPath(uploadUrl);
-      console.log("Generated upload URL:", uploadUrl);
-      console.log("Normalized object path:", objectPath);
       
       res.json({ uploadUrl, objectPath });
     } catch (error) {
