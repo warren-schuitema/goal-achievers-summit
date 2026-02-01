@@ -33,6 +33,10 @@ interface CodeValidationResult {
   usedAllocation?: number;
   speakerName?: string;
   message: string;
+  // New fields for event-specific promo codes
+  isFreeTicket?: boolean;
+  isPromoCode?: boolean;
+  speakerCode?: string;
 }
 
 interface ChallengeResponse {
@@ -87,6 +91,31 @@ export default function Checkout() {
 
       setIsValidatingCode(true);
       try {
+        // First, try the new event-specific promo code format (SPEAKERNAME-EVENTSLUG-YEAR)
+        const promoResponse = await apiRequest("POST", "/api/checkout/validate-promo", {
+          promoCode: speakerCode.toUpperCase(),
+          eventId: event.id,
+        });
+        const promoResult = await promoResponse.json();
+        
+        if (promoResult.valid) {
+          // Found a valid event-specific promo code
+          setCodeValidation({
+            valid: true,
+            hasFreeTicketsAvailable: promoResult.isFreeTicket,
+            remainingFreeTickets: promoResult.remainingRedemptions,
+            totalAllocation: promoResult.maxRedemptions,
+            usedAllocation: promoResult.timesRedeemed,
+            speakerName: promoResult.speakerName,
+            message: promoResult.message,
+            isFreeTicket: promoResult.isFreeTicket,
+            isPromoCode: true,
+            speakerCode: promoResult.speakerCode,
+          });
+          return;
+        }
+
+        // Fall back to the legacy speaker code validation
         const response = await apiRequest("POST", "/api/checkout/validate-code", {
           speakerCode: speakerCode.toUpperCase(),
           eventId: event.id,
@@ -119,10 +148,40 @@ export default function Checkout() {
   }, []);
 
   const handleSubmit = async (data: CheckoutFormData) => {
-    if (!event || !challenge) return;
+    if (!event) return;
 
     setIsProcessing(true);
     try {
+      // Check if this is a free registration via event-specific promo code
+      if (codeValidation?.isPromoCode && codeValidation?.isFreeTicket) {
+        // Use the free registration endpoint (bypasses Stripe entirely)
+        const freeResponse = await apiRequest("POST", "/api/checkout/free-registration", {
+          promoCode: data.speakerCode?.toUpperCase(),
+          eventId: event.id,
+          buyerFirstName: data.firstName.trim(),
+          buyerLastName: data.lastName.trim(),
+          buyerEmail: data.email.trim(),
+          quantity: 1,
+        });
+
+        const freeResult = await freeResponse.json();
+
+        if (freeResult.success) {
+          setSuccessMessage(freeResult.message || "Your free ticket has been confirmed!");
+          setIsProcessing(false);
+          return;
+        } else {
+          throw new Error(freeResult.error || "Failed to process free registration");
+        }
+      }
+
+      // For paid tickets, proceed with Stripe checkout
+      if (!challenge) {
+        alert("Please complete the verification question.");
+        setIsProcessing(false);
+        return;
+      }
+
       const intentResponse = await apiRequest("POST", "/api/stripe/checkout-intent", {
         eventId: event.id,
         ticketTier: currentTier,
@@ -354,7 +413,8 @@ export default function Checkout() {
 
                     <Separator />
 
-                    {challenge && (
+                    {/* Only show challenge verification for paid tickets */}
+                    {!(codeValidation?.isPromoCode && codeValidation?.isFreeTicket) && challenge && (
                       <div className="bg-muted/50 rounded-lg p-4">
                         <Label className="text-sm font-medium">Security Verification</Label>
                         <p className="text-sm text-muted-foreground mb-2">{challenge.question}</p>
@@ -369,17 +429,35 @@ export default function Checkout() {
                       </div>
                     )}
 
+                    {/* Free ticket confirmation message for promo codes */}
+                    {codeValidation?.isPromoCode && codeValidation?.isFreeTicket && (
+                      <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
+                        <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
+                          <Gift className="h-5 w-5" />
+                          <span className="font-medium">Free Ticket - No Payment Required</span>
+                        </div>
+                        <p className="text-sm text-green-600 dark:text-green-500 mt-1">
+                          Your promo code entitles you to a free ticket. Click below to complete your registration.
+                        </p>
+                      </div>
+                    )}
+
                     <Button 
                       type="submit" 
                       className="w-full" 
                       size="lg"
-                      disabled={isProcessing || !challengeAnswer}
+                      disabled={isProcessing || (!(codeValidation?.isPromoCode && codeValidation?.isFreeTicket) && !challengeAnswer)}
                       data-testid="button-submit-checkout"
                     >
                       {isProcessing ? (
                         <>
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                           Processing...
+                        </>
+                      ) : codeValidation?.isPromoCode && codeValidation?.isFreeTicket ? (
+                        <>
+                          <Gift className="mr-2 h-4 w-4" />
+                          Complete Free Registration
                         </>
                       ) : effectivePrice === 0 ? (
                         <>

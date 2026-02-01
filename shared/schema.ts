@@ -88,11 +88,8 @@ export const eventSpeakers = pgTable("event_speakers", {
   sessionTitle: text("session_title"),
   sessionTime: text("session_time"),
   sessionOrder: integer("session_order"),
-  enablePromoCode: boolean("enable_promo_code").default(true),
-  stripeCouponId: text("stripe_coupon_id"),
-  stripePromotionCodeId: text("stripe_promotion_code_id"),
-  stripePromotionCode: text("stripe_promotion_code"),
-  maxRedemptions: integer("max_redemptions"),
+  promoCode: text("promo_code"),
+  maxRedemptions: integer("max_redemptions").default(15),
   timesRedeemed: integer("times_redeemed").default(0),
 });
 

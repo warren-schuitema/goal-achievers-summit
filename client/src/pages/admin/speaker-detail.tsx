@@ -759,15 +759,13 @@ export default function SpeakerDetailPage() {
                             {event.city}, {event.state} • {formatDateUTC(event.startDate, "short")}
                           </p>
                           <div className="flex items-center gap-2 mt-1">
-                            {event.enablePromoCode !== false ? (
+                            {event.promoCode ? (
                               <Badge variant="outline" className="text-xs">
                                 <Ticket className="h-3 w-3 mr-1" />
-                                Promo: {event.stripePromotionCode || "Pending"}
-                                {event.maxRedemptions && (
-                                  <span className="ml-1 text-muted-foreground">
-                                    ({event.timesRedeemed || 0}/{event.maxRedemptions})
-                                  </span>
-                                )}
+                                {event.promoCode}
+                                <span className="ml-1 text-muted-foreground">
+                                  ({event.timesRedeemed || 0}/{event.maxRedemptions || 15})
+                                </span>
                               </Badge>
                             ) : (
                               <Badge variant="secondary" className="text-xs">

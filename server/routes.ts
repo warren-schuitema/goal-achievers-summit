@@ -1016,8 +1016,7 @@ export async function registerRoutes(
           city: event.city, 
           state: event.state, 
           startDate: event.startDate,
-          enablePromoCode: es.enablePromoCode,
-          stripePromotionCode: es.stripePromotionCode,
+          promoCode: es.promoCode,
           maxRedemptions: es.maxRedemptions,
           timesRedeemed: es.timesRedeemed,
         } : null;
@@ -1163,7 +1162,7 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Speaker not found" });
       }
 
-      const { eventId, sessionTitle, sessionTime, enablePromoCode = true } = req.body;
+      const { eventId, sessionTitle, sessionTime } = req.body;
       
       if (!eventId) {
         return res.status(400).json({ error: "Event ID is required" });
@@ -1174,43 +1173,31 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Event not found" });
       }
 
-      // Prepare assignment data with enablePromoCode flag
-      const assignmentData: {
-        speakerId: string;
-        eventId: string;
-        sessionTitle: string | null;
-        sessionTime: string | null;
-        enablePromoCode: boolean;
-        stripeCouponId?: string;
-        stripePromotionCodeId?: string;
-        stripePromotionCode?: string;
-        maxRedemptions?: number;
-      } = {
+      // Get speaker's user info for promo code generation
+      const user = await storage.getUser(speaker.userId);
+      
+      // Generate unique promo code: SPEAKERNAME-EVENTSLUG-YEAR
+      // Format: First initial + last name (or speaker code as fallback) + event slug + year
+      const speakerName = user 
+        ? `${user.firstName?.charAt(0) || ''}${user.lastName || ''}`.toUpperCase().replace(/[^A-Z]/g, '')
+        : speaker.speakerCode.toUpperCase();
+      const eventYear = new Date(event.startDate).getFullYear();
+      const eventSlugClean = event.slug.toUpperCase().replace(/-/g, '');
+      const promoCode = `${speakerName}-${eventSlugClean}-${eventYear}`;
+      
+      // Set max redemptions: 25 for Orlando (main event), 15 for regional
+      const maxRedemptions = event.type === 'main' ? 25 : 15;
+
+      const assignment = await storage.addEventSpeaker({
         speakerId: speaker.id,
         eventId,
         sessionTitle: sessionTitle || null,
         sessionTime: sessionTime || null,
-        enablePromoCode: enablePromoCode,
-      };
-
-      // Only create Stripe promo code if enabled
-      if (enablePromoCode) {
-        const { createSpeakerPromoCode } = await import('./stripePromoCode');
-        const promoResult = await createSpeakerPromoCode(speaker.id, eventId);
-        
-        if (promoResult.success) {
-          assignmentData.stripeCouponId = promoResult.couponId;
-          assignmentData.stripePromotionCodeId = promoResult.promotionCodeId;
-          assignmentData.stripePromotionCode = promoResult.promotionCode;
-          assignmentData.maxRedemptions = promoResult.maxRedemptions;
-          console.log(`Created promo code ${promoResult.promotionCode} for speaker ${speaker.speakerCode} on event ${event.slug}`);
-        } else {
-          console.warn(`Failed to create promo code for speaker ${speaker.speakerCode}: ${promoResult.error}`);
-          // Continue with assignment even if promo creation fails - admin can retry later
-        }
-      }
-
-      const assignment = await storage.addEventSpeaker(assignmentData);
+        promoCode,
+        maxRedemptions,
+      });
+      
+      console.log(`Created local promo code ${promoCode} for speaker ${speaker.speakerCode} on event ${event.slug}`);
 
       res.status(201).json({
         ...assignment,
@@ -1526,30 +1513,30 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Speaker not found" });
       }
 
-      // Create Stripe promotion code for this speaker-event assignment
-      const { createSpeakerPromoCode } = await import('./stripePromoCode');
-      const promoResult = await createSpeakerPromoCode(speakerId, event.id);
+      // Get speaker's user info for promo code generation
+      const user = await storage.getUser(speaker.userId);
+      
+      // Generate unique promo code: SPEAKERNAME-EVENTSLUG-YEAR
+      const speakerName = user 
+        ? `${user.firstName?.charAt(0) || ''}${user.lastName || ''}`.toUpperCase().replace(/[^A-Z]/g, '')
+        : speaker.speakerCode.toUpperCase();
+      const eventYear = new Date(event.startDate).getFullYear();
+      const eventSlugClean = event.slug.toUpperCase().replace(/-/g, '');
+      const promoCode = `${speakerName}-${eventSlugClean}-${eventYear}`;
+      
+      // Set max redemptions: 25 for Orlando (main event), 15 for regional
+      const maxRedemptions = event.type === 'main' ? 25 : 15;
       
       const assignment = await storage.addEventSpeaker({
         eventId: event.id,
         speakerId,
-        stripeCouponId: promoResult.success ? promoResult.couponId : undefined,
-        stripePromotionCodeId: promoResult.success ? promoResult.promotionCodeId : undefined,
-        stripePromotionCode: promoResult.success ? promoResult.promotionCode : undefined,
-        maxRedemptions: promoResult.success ? promoResult.maxRedemptions : undefined,
+        promoCode,
+        maxRedemptions,
       });
 
-      if (promoResult.success) {
-        console.log(`Created Stripe promo code ${promoResult.promotionCode} for speaker ${speaker.speakerCode} at event ${event.slug}`);
-      } else {
-        console.warn(`Failed to create Stripe promo code: ${promoResult.error}`);
-      }
+      console.log(`Created local promo code ${promoCode} for speaker ${speaker.speakerCode} at event ${event.slug}`);
 
-      res.status(201).json({
-        ...assignment,
-        stripePromoCodeCreated: promoResult.success,
-        stripePromoCodeError: promoResult.error,
-      });
+      res.status(201).json(assignment);
     } catch (error) {
       console.error("Error adding speaker to event:", error);
       res.status(500).json({ error: "Failed to add speaker to event" });
@@ -1640,13 +1627,12 @@ export async function registerRoutes(
         remaining: number;
       }> = [];
 
-      // Get redemption stats from Stripe for each promo code
-      const { getPromoCodeRedemptions } = await import('./stripePromoCode');
+      // Get redemption stats from local database for each promo code
       for (const assignment of eventAssignments) {
-        if (assignment.stripePromotionCodeId) {
-          const timesRedeemed = await getPromoCodeRedemptions(assignment.stripePromotionCodeId);
+        if (assignment.promoCode) {
           const event = events.find(e => e.id === assignment.eventId);
           const maxRedemptions = assignment.maxRedemptions || 15;
+          const timesRedeemed = assignment.timesRedeemed || 0;
           
           stripeCreditedTickets += timesRedeemed;
           stripeOpenRegistrations += (maxRedemptions - timesRedeemed);
@@ -1655,7 +1641,7 @@ export async function registerRoutes(
             promoCodeStats.push({
               eventSlug: event.slug,
               eventName: event.name,
-              promoCode: assignment.stripePromotionCode || speaker.speakerCode,
+              promoCode: assignment.promoCode,
               maxRedemptions,
               timesRedeemed,
               remaining: maxRedemptions - timesRedeemed,
@@ -2767,6 +2753,149 @@ export async function registerRoutes(
     }
   });
 
+  // Validate event-specific promo code (SPEAKERNAME-EVENTSLUG-YEAR format)
+  app.post("/api/checkout/validate-promo", async (req: Request, res: Response) => {
+    try {
+      const { promoCode, eventId } = req.body;
+
+      if (!promoCode) {
+        return res.status(400).json({ error: "Promo code is required" });
+      }
+
+      if (!eventId) {
+        return res.status(400).json({ error: "Event ID is required" });
+      }
+
+      // Look up the promo code in the event_speakers table
+      const result = await storage.getEventSpeakerByPromoCode(promoCode);
+      
+      if (!result) {
+        return res.json({ 
+          valid: false,
+          isFreeTicket: false,
+          message: "Invalid promo code"
+        });
+      }
+
+      const { eventSpeaker, speaker, event } = result;
+      
+      // Check if the promo code is for the correct event
+      if (event.id !== eventId) {
+        return res.json({ 
+          valid: false,
+          isFreeTicket: false,
+          message: `This code is for ${event.name}, not the selected event.`
+        });
+      }
+
+      const maxRedemptions = eventSpeaker.maxRedemptions || 15;
+      const timesRedeemed = eventSpeaker.timesRedeemed || 0;
+      const remainingRedemptions = maxRedemptions - timesRedeemed;
+      const hasRedemptionsAvailable = remainingRedemptions > 0;
+
+      // Get the speaker's user info for display
+      const user = await storage.getUser(speaker.userId);
+
+      res.json({
+        valid: true,
+        isFreeTicket: hasRedemptionsAvailable,
+        remainingRedemptions,
+        maxRedemptions,
+        timesRedeemed,
+        speakerCode: speaker.speakerCode,
+        speakerName: user ? `${user.firstName} ${user.lastName}` : 'Speaker',
+        eventName: event.name,
+        message: hasRedemptionsAvailable 
+          ? `Free ticket available! ${remainingRedemptions} of ${maxRedemptions} remaining.`
+          : `Code valid but all free tickets have been claimed (${timesRedeemed}/${maxRedemptions}).`
+      });
+    } catch (error) {
+      console.error("Error validating promo code:", error);
+      res.status(500).json({ error: "Failed to validate promo code" });
+    }
+  });
+
+  // Free ticket registration endpoint (for valid promo codes, bypasses Stripe)
+  app.post("/api/checkout/free-registration", checkoutRateLimit, async (req: Request, res: Response) => {
+    try {
+      const { promoCode, eventId, buyerFirstName, buyerLastName, buyerEmail, quantity = 1 } = req.body;
+
+      // Validate required fields
+      if (!promoCode || !eventId || !buyerFirstName || !buyerLastName || !buyerEmail) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      // Look up and validate the promo code
+      const result = await storage.getEventSpeakerByPromoCode(promoCode);
+      
+      if (!result) {
+        return res.status(400).json({ error: "Invalid promo code" });
+      }
+
+      const { eventSpeaker, speaker, event } = result;
+      
+      // Verify event matches
+      if (event.id !== eventId) {
+        return res.status(400).json({ error: "Promo code is not valid for this event" });
+      }
+
+      // Check remaining redemptions
+      const maxRedemptions = eventSpeaker.maxRedemptions || 15;
+      const timesRedeemed = eventSpeaker.timesRedeemed || 0;
+      const remainingRedemptions = maxRedemptions - timesRedeemed;
+      
+      if (remainingRedemptions < quantity) {
+        return res.status(400).json({ 
+          error: `Not enough free tickets remaining. Only ${remainingRedemptions} available.` 
+        });
+      }
+
+      const buyerName = `${buyerFirstName} ${buyerLastName}`.trim();
+      const eventTypeForAllocation = event.eventType === 'main' ? 'main' : 'regional';
+
+      // Create free purchase record
+      const purchase = await storage.createPurchase({
+        eventId,
+        ticketTier: "promo",
+        quantity,
+        totalAmount: "0.00",
+        buyerEmail,
+        buyerName,
+        buyerFirstName,
+        buyerLastName,
+        speakerCode: speaker.speakerCode,
+        isIncludedTicket: true,
+        status: "confirmed",
+      });
+
+      // Create speaker attribution
+      await storage.createPurchaseAttribution({
+        purchaseId: purchase.id,
+        speakerId: speaker.id,
+        isIncludedTicket: true,
+      });
+
+      // Increment the event-specific promo code redemption count
+      await storage.incrementEventSpeakerRedemptions(eventSpeaker.id);
+      
+      // Increment the global speaker code allocation
+      await storage.incrementSpeakerCodeAllocation(speaker.id, eventTypeForAllocation as 'regional' | 'main');
+
+      console.log(`Free ticket registered via promo code ${promoCode} for ${buyerEmail} on event ${event.slug}`);
+
+      res.json({ 
+        success: true,
+        message: "Free ticket registration successful!",
+        purchaseId: purchase.id,
+        eventName: event.name,
+        speakerName: (await storage.getUser(speaker.userId))?.firstName || 'Speaker'
+      });
+    } catch (error) {
+      console.error("Error processing free registration:", error);
+      res.status(500).json({ error: "Failed to process free registration" });
+    }
+  });
+
   // Stripe checkout routes
   app.get("/api/stripe/publishable-key", async (req: Request, res: Response) => {
     try {
@@ -2917,73 +3046,11 @@ export async function registerRoutes(
               : parseFloat(event.standardPrice);
       }
 
+      // Process free ticket with speaker code (bypasses Stripe entirely)
       if (isIncludedTicket && speaker) {
-        // Check if speaker has a Stripe promo code for this specific event
-        let eventAssignment = await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode!, eventId);
+        const eventAssignment = await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode!, eventId);
         
-        // Check if promo codes are enabled for this speaker-event assignment
-        // enablePromoCode defaults to true if not explicitly set (backward compatibility)
-        const promoCodeEnabled = eventAssignment?.enablePromoCode !== false;
-        
-        // If no promo code exists and promo codes are enabled, try to create one on-demand for Stripe tracking
-        if (!eventAssignment?.stripePromotionCodeId && promoCodeEnabled) {
-          const { createSpeakerPromoCode } = await import('./stripePromoCode');
-          const promoResult = await createSpeakerPromoCode(speaker.id, eventId);
-          
-          if (promoResult.success && promoResult.promotionCodeId) {
-            // Update the event speaker record with promo code
-            await storage.addEventSpeaker({
-              speakerId: speaker.id,
-              eventId: eventId,
-              stripeCouponId: promoResult.couponId,
-              stripePromotionCodeId: promoResult.promotionCodeId,
-              stripePromotionCode: promoResult.promotionCode,
-              maxRedemptions: promoResult.maxRedemptions,
-            });
-            // Refresh the assignment
-            eventAssignment = await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode!, eventId);
-            console.log(`Created on-demand promo code ${promoResult.promotionCode} for speaker ${speakerCode}`);
-          }
-        }
-        
-        if (eventAssignment?.stripePromotionCodeId) {
-          // Use Stripe checkout with promo code applied (preferred flow - enables Stripe tracking)
-          const { lookupPromoCodeByCode } = await import('./stripePromoCode');
-          const promoLookup = await lookupPromoCodeByCode(eventAssignment.stripePromotionCode || '');
-          
-          if (promoLookup?.valid && promoLookup.remainingRedemptions && promoLookup.remainingRedemptions > 0) {
-            // Redirect to Stripe with promo code - don't bypass Stripe
-            isIncludedTicket = false; // Let the normal Stripe flow handle it with promo code
-            unitPrice = ticketTier === "founders" 
-              ? parseFloat(event.founderPrice)
-              : ticketTier === "early_bird" 
-                ? parseFloat(event.earlyBirdPrice) 
-                : ticketTier === "special" && event.specialPrice 
-                  ? parseFloat(event.specialPrice)
-                  : parseFloat(event.standardPrice);
-            console.log(`Using Stripe promo code ${eventAssignment.stripePromotionCode} for free ticket`);
-          }
-        }
-      }
-      
-      if (isIncludedTicket) {
-        // Check if promo codes are disabled for this speaker-event assignment
-        const eventAssignment = speakerCode ? await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode, eventId) : null;
-        const promoCodeEnabled = eventAssignment?.enablePromoCode !== false;
-        
-        // If we have a speaker code with promo codes enabled but still isIncludedTicket=true,
-        // it means promo code creation failed - return error to prevent silent bypass
-        if (speakerCode && speaker && promoCodeEnabled) {
-          console.error(`Promo code creation failed for speaker ${speakerCode} on event ${event.slug} - preventing untracked checkout`);
-          return res.status(500).json({ 
-            error: "Unable to process free ticket. Please contact support or try again later.",
-            details: "Promo code creation failed - cannot complete checkout without Stripe tracking"
-          });
-        }
-        
-        // Process free ticket without Stripe for:
-        // 1. Speaker codes where promo codes are disabled (enablePromoCode = false)
-        // 2. Legacy fallback for edge cases without speaker codes
+        // Create free purchase record
         const purchase = await storage.createPurchase({
           eventId,
           ticketTier,
@@ -2998,20 +3065,22 @@ export async function registerRoutes(
           status: "confirmed",
         });
 
-        if (speaker) {
-          await storage.createPurchaseAttribution({
-            purchaseId: purchase.id,
-            speakerId: speaker.id,
-            isIncludedTicket: true,
-          });
+        // Create speaker attribution
+        await storage.createPurchaseAttribution({
+          purchaseId: purchase.id,
+          speakerId: speaker.id,
+          isIncludedTicket: true,
+        });
 
-          // Increment the global speaker code allocation
-          await storage.incrementSpeakerCodeAllocation(speaker.id, eventTypeForAllocation);
-          
-          if (!promoCodeEnabled) {
-            console.log(`Free ticket processed without Stripe promo code for speaker ${speakerCode} (promo codes disabled for this assignment)`);
-          }
+        // Increment the global speaker code allocation
+        await storage.incrementSpeakerCodeAllocation(speaker.id, eventTypeForAllocation);
+        
+        // Increment the event-specific promo code redemption count
+        if (eventAssignment) {
+          await storage.incrementEventSpeakerRedemptions(eventAssignment.id);
         }
+        
+        console.log(`Free ticket processed for speaker ${speakerCode} on event ${event.slug}`);
 
         return res.json({ 
           success: true,
@@ -3051,27 +3120,8 @@ export async function registerRoutes(
         }];
       }
 
-      // Look up Stripe promo code if speaker code is provided
-      let stripePromotionCodeId: string | undefined;
-      if (speakerCode) {
-        // Look for a Stripe promo code for this speaker+event combination
-        const eventAssignment = await storage.getEventSpeakerBySpeakerCodeAndEvent(speakerCode, eventId);
-        if (eventAssignment?.stripePromotionCodeId) {
-          // Verify the promo code is still valid (has remaining redemptions) and matches this event
-          const { lookupPromoCodeByCode } = await import('./stripePromoCode');
-          const promoLookup = await lookupPromoCodeByCode(eventAssignment.stripePromotionCode || '');
-          if (promoLookup?.valid && promoLookup.remainingRedemptions && promoLookup.remainingRedemptions > 0) {
-            // Validate promo code is for this specific event
-            if (promoLookup.eventSlug === event.slug) {
-              stripePromotionCodeId = eventAssignment.stripePromotionCodeId;
-              console.log(`Applying Stripe promo code ${eventAssignment.stripePromotionCode} for speaker ${speakerCode}`);
-            } else {
-              console.log(`Promo code ${eventAssignment.stripePromotionCode} is for event ${promoLookup.eventSlug}, not ${event.slug}`);
-            }
-          }
-        }
-      }
-
+      // Create Stripe checkout session config for paid tickets
+      // Note: Speaker promo codes now bypass Stripe entirely (handled above)
       const sessionConfig: any = {
         payment_method_types: ['card'],
         line_items: lineItems,
@@ -3087,14 +3137,6 @@ export async function registerRoutes(
           speakerCode: speakerCode || '',
         },
       };
-
-      // Apply Stripe promotion code if available
-      if (stripePromotionCodeId) {
-        sessionConfig.discounts = [{ promotion_code: stripePromotionCodeId }];
-      } else {
-        // Allow promotion codes to be entered at checkout
-        sessionConfig.allow_promotion_codes = true;
-      }
 
       const session = await stripe.checkout.sessions.create(sessionConfig);
 

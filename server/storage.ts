@@ -46,6 +46,8 @@ export interface IStorage {
   getEventSpeakersByEvent(eventId: string): Promise<EventSpeaker[]>;
   getEventSpeakersBySpeaker(speakerId: string): Promise<EventSpeaker[]>;
   getEventSpeakerBySpeakerCodeAndEvent(speakerCode: string, eventId: string): Promise<EventSpeaker | undefined>;
+  getEventSpeakerByPromoCode(promoCode: string): Promise<{ eventSpeaker: EventSpeaker; speaker: Speaker; event: Event } | undefined>;
+  incrementEventSpeakerRedemptions(eventSpeakerId: string): Promise<EventSpeaker | undefined>;
   addEventSpeaker(assignment: InsertEventSpeaker): Promise<EventSpeaker>;
   removeEventSpeaker(speakerId: string, eventId: string): Promise<void>;
   getUsers(): Promise<User[]>;
@@ -299,6 +301,32 @@ export class DatabaseStorage implements IStorage {
     return assignment || undefined;
   }
 
+  async getEventSpeakerByPromoCode(promoCode: string): Promise<{ eventSpeaker: EventSpeaker; speaker: Speaker; event: Event } | undefined> {
+    // Look up event speaker assignment by promo code (case-insensitive)
+    const [result] = await db.select({
+      eventSpeaker: eventSpeakers,
+      speaker: speakers,
+      event: events,
+    })
+    .from(eventSpeakers)
+    .innerJoin(speakers, eq(eventSpeakers.speakerId, speakers.id))
+    .innerJoin(events, eq(eventSpeakers.eventId, events.id))
+    .where(sql`LOWER(${eventSpeakers.promoCode}) = LOWER(${promoCode})`);
+    
+    if (!result) return undefined;
+    return result;
+  }
+
+  async incrementEventSpeakerRedemptions(eventSpeakerId: string): Promise<EventSpeaker | undefined> {
+    const [updated] = await db.update(eventSpeakers)
+      .set({
+        timesRedeemed: sql`COALESCE(${eventSpeakers.timesRedeemed}, 0) + 1`,
+      })
+      .where(eq(eventSpeakers.id, eventSpeakerId))
+      .returning();
+    return updated || undefined;
+  }
+
   async addEventSpeaker(assignment: InsertEventSpeaker): Promise<EventSpeaker> {
     // Check if assignment already exists
     const [existing] = await db.select().from(eventSpeakers)
@@ -308,25 +336,12 @@ export class DatabaseStorage implements IStorage {
       ));
     
     if (existing) {
-      // If assignment exists but promo code fields are being provided, update them
-      if (assignment.stripeCouponId || assignment.stripePromotionCodeId || assignment.stripePromotionCode) {
+      // Update promo code fields if being provided
+      if (assignment.promoCode || assignment.maxRedemptions !== undefined) {
         const [updated] = await db.update(eventSpeakers)
           .set({
-            stripeCouponId: assignment.stripeCouponId,
-            stripePromotionCodeId: assignment.stripePromotionCodeId,
-            stripePromotionCode: assignment.stripePromotionCode,
-            maxRedemptions: assignment.maxRedemptions,
-            enablePromoCode: assignment.enablePromoCode ?? existing.enablePromoCode,
-          })
-          .where(eq(eventSpeakers.id, existing.id))
-          .returning();
-        return updated;
-      }
-      // If just updating enablePromoCode, handle that too
-      if (assignment.enablePromoCode !== undefined && assignment.enablePromoCode !== existing.enablePromoCode) {
-        const [updated] = await db.update(eventSpeakers)
-          .set({
-            enablePromoCode: assignment.enablePromoCode,
+            promoCode: assignment.promoCode ?? existing.promoCode,
+            maxRedemptions: assignment.maxRedemptions ?? existing.maxRedemptions,
           })
           .where(eq(eventSpeakers.id, existing.id))
           .returning();

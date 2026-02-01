@@ -46,17 +46,14 @@ Preferred communication style: Simple, everyday language.
   - Product metadata: `event_slug`, `pricing_tier` for database lookup
   - Seed script: `npx tsx server/seed-stripe-products.ts` (rerun when adding events/tiers)
   - Products sync to `stripe.products` and `stripe.prices` tables via webhooks
-- **Speaker Promo Codes**: Optional 100% off promo code creation for speaker free tickets
-  - Created on speaker-event assignment or on-demand at checkout (if enabled)
-  - Format: `SPEAKERCODE-EVENT-SLUG` (e.g., `JDOE-DENVER-2026`)
+- **Speaker Promo Codes**: Local database-driven free ticket system (bypasses Stripe entirely)
+  - Created automatically on speaker-event assignment
+  - Format: `SPEAKERNAME-EVENTSLUG-YEAR` (e.g., `JDOE-DENVER-2026`)
   - Max redemptions: 15 for regional events, 25 for Orlando main event
-  - Event-scoped: Coupons restricted to event-specific Stripe products via `applies_to`
-  - Fields stored in `event_speakers` table: `enablePromoCode`, `stripeCouponId`, `stripePromotionCodeId`, `stripePromotionCode`, `maxRedemptions`, `timesRedeemed`
-  - **Optional per assignment**: `enablePromoCode` boolean (defaults to true) - admins can disable promo code creation for specific speaker-event assignments
-  - When disabled: Free tickets still work but bypass Stripe promo tracking (useful for speakers at multiple events who don't need codes for each)
-  - Admin UI shows promo code status (code, usage count) for each event assignment
-  - Utility: `server/stripePromoCode.ts` - create, lookup, and manage promo codes
-  - Checkout enforces Stripe tracking when promo codes are enabled: if promo creation fails with speaker code and promo is enabled, checkout returns error (no silent bypass)
+  - Fields stored in `event_speakers` table: `promoCode`, `maxRedemptions`, `timesRedeemed`
+  - **Validation endpoints**: `/api/checkout/validate-promo` validates codes, `/api/checkout/free-registration` processes free tickets
+  - Admin UI shows promo code and usage count for each event assignment
+  - Free registrations bypass Stripe checkout entirely and create confirmed purchases directly in database
 
 ### Project Structure
 ```
