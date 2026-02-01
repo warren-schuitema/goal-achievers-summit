@@ -37,6 +37,7 @@ import SpeakerHubDashboard from "@/pages/speaker-hub/index";
 import PartnerPortal from "@/pages/partner-portal/index";
 import AdminDashboard from "@/pages/admin/index";
 import AdminSpeakerDetailPage from "@/pages/admin/speaker-detail";
+import AdminPartnerDetailPage from "@/pages/admin/partner-detail";
 import MyApplicationsPage from "@/pages/my-applications";
 import CheckoutPage from "@/pages/checkout";
 import CheckoutSuccessPage from "@/pages/checkout-success";
@@ -66,6 +67,7 @@ function Router() {
       <Route path="/partner-portal" component={PartnerPortal} />
       <Route path="/partner-portal/:page" component={PartnerPortal} />
       <Route path="/admin/speakers/:id" component={AdminSpeakerDetailPage} />
+      <Route path="/admin/partners/:id" component={AdminPartnerDetailPage} />
       <Route path="/admin/:page" component={AdminDashboard} />
       <Route path="/admin" component={AdminDashboard} />
       <Route path="/my-applications" component={MyApplicationsPage} />

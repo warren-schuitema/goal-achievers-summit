@@ -120,6 +120,7 @@ export interface IStorage {
   updatePartnerBranding(userId: string, data: Partial<InsertPartnerBranding>): Promise<PartnerBranding | undefined>;
   getApprovedPartnerBrandings(): Promise<(PartnerBranding & { user: { id: string; firstName: string; lastName: string; company: string | null; role: string } })[]>;
   getAllPartnerBrandings(): Promise<(PartnerBranding & { user: { id: string; firstName: string; lastName: string; company: string | null; role: string } })[]>;
+  getPartnerUsers(): Promise<User[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -790,6 +791,12 @@ export class DatabaseStorage implements IStorage {
     .innerJoin(users, eq(partnerBranding.userId, users.id));
     
     return results.map(r => ({ ...r.branding, user: r.user }));
+  }
+
+  async getPartnerUsers(): Promise<User[]> {
+    return await db.select().from(users).where(
+      sql`${users.role} IN ('partner', 'exhibitor', 'vendor')`
+    );
   }
 }
 

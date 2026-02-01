@@ -15,6 +15,7 @@ import AdminApplicationsPage from "./applications";
 import AdminEventsPage from "./events";
 import AdminUsersPage from "./users";
 import AdminSpeakersPage from "./speakers";
+import AdminPartnersPage from "./partners";
 import AdminTicketsPage from "./tickets";
 import AdminAssetsPage from "./assets";
 import AdminReportsPage from "./reports";
@@ -106,6 +107,14 @@ export default function AdminDashboard() {
     return (
       <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
         <AdminSpeakersPage />
+      </PortalLayout>
+    );
+  }
+  
+  if (page === "partners") {
+    return (
+      <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
+        <AdminPartnersPage />
       </PortalLayout>
     );
   }

@@ -3684,6 +3684,112 @@ export async function registerRoutes(
     }
   });
 
+  // Admin: Get all partners with their branding info (includes partners without branding records)
+  app.get("/api/admin/partners", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const [partnerUsers, brandings] = await Promise.all([
+        storage.getPartnerUsers(),
+        storage.getAllPartnerBrandings(),
+      ]);
+
+      const partnersWithDetails = partnerUsers.map(user => {
+        const branding = brandings.find(b => b.userId === user.id);
+        return {
+          id: user.id,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          email: user.email,
+          company: user.company,
+          title: user.title,
+          phone: user.phone,
+          role: user.role,
+          createdAt: user.createdAt,
+          branding: branding ? {
+            id: branding.id,
+            logoUrl: branding.logoUrl,
+            websiteUrl: branding.websiteUrl,
+            displayOnWebsite: branding.displayOnWebsite,
+            approvedForDisplay: branding.approvedForDisplay,
+          } : null,
+        };
+      });
+
+      res.json(partnersWithDetails);
+    } catch (error) {
+      console.error("Error fetching partners:", error);
+      res.status(500).json({ error: "Failed to fetch partners" });
+    }
+  });
+
+  // Admin: Get single partner with full details
+  app.get("/api/admin/partners/:id", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const user = await storage.getUser(req.params.id);
+      if (!user) {
+        return res.status(404).json({ error: "Partner not found" });
+      }
+      
+      if (!['partner', 'exhibitor', 'vendor'].includes(user.role)) {
+        return res.status(400).json({ error: "User is not a partner/exhibitor/vendor" });
+      }
+
+      const branding = await storage.getPartnerBranding(user.id);
+
+      res.json({
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        company: user.company,
+        title: user.title,
+        phone: user.phone,
+        bio: user.bio,
+        headshotUrl: user.headshotUrl,
+        role: user.role,
+        createdAt: user.createdAt,
+        branding: branding || null,
+      });
+    } catch (error) {
+      console.error("Error fetching partner details:", error);
+      res.status(500).json({ error: "Failed to fetch partner details" });
+    }
+  });
+
+  // Admin: Toggle partner visibility (approvedForDisplay)
+  app.patch("/api/admin/partners/:id/visibility", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const { approvedForDisplay } = req.body;
+      if (typeof approvedForDisplay !== 'boolean') {
+        return res.status(400).json({ error: "approvedForDisplay must be a boolean" });
+      }
+
+      const user = await storage.getUser(req.params.id);
+      if (!user) {
+        return res.status(404).json({ error: "Partner not found" });
+      }
+      
+      if (!['partner', 'exhibitor', 'vendor'].includes(user.role)) {
+        return res.status(400).json({ error: "User is not a partner/exhibitor/vendor" });
+      }
+
+      let branding = await storage.getPartnerBranding(user.id);
+      
+      if (!branding) {
+        branding = await storage.createPartnerBranding({
+          userId: user.id,
+          approvedForDisplay,
+        });
+      } else {
+        branding = await storage.updatePartnerBranding(user.id, { approvedForDisplay });
+      }
+
+      res.json(branding);
+    } catch (error) {
+      console.error("Error updating partner visibility:", error);
+      res.status(500).json({ error: "Failed to update partner visibility" });
+    }
+  });
+
   // Admin: Approve/disapprove partner branding for display
   const approvalSchema = z.object({
     approvedForDisplay: z.boolean(),
