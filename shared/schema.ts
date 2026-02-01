@@ -43,6 +43,8 @@ export const events = pgTable("events", {
   eventType: eventTypeEnum("event_type").notNull().default("regional"),
   startDate: timestamp("start_date").notNull(),
   endDate: timestamp("end_date").notNull(),
+  startTime: text("start_time"),
+  endTime: text("end_time"),
   hotelLink: text("hotel_link"),
   founderPrice: decimal("founder_price", { precision: 10, scale: 2 }).notNull(),
   earlyBirdPrice: decimal("early_bird_price", { precision: 10, scale: 2 }).notNull(),

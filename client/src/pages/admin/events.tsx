@@ -62,6 +62,8 @@ interface EventWithDetails {
   eventType: "regional" | "main" | "online";
   startDate: string;
   endDate: string;
+  startTime: string | null;
+  endTime: string | null;
   founderPrice: string;
   earlyBirdPrice: string;
   standardPrice: string;
@@ -122,6 +124,8 @@ export default function AdminEventsPage() {
     eventType: "regional" as "regional" | "main" | "online",
     startDate: "",
     endDate: "",
+    startTime: "",
+    endTime: "",
     founderPrice: "297",
     earlyBirdPrice: "397",
     standardPrice: "497",
@@ -255,7 +259,9 @@ export default function AdminEventsPage() {
         description: data.description || null,
         eventType: data.eventType,
         startDate: new Date(data.startDate).toISOString(),
-        endDate: new Date(data.endDate || data.startDate).toISOString(),
+        endDate: new Date(data.endDate && data.endDate.trim() !== '' ? data.endDate : data.startDate).toISOString(),
+        startTime: data.startTime || null,
+        endTime: data.endTime || null,
         founderPrice: isOnline ? "0" : data.founderPrice,
         earlyBirdPrice: isOnline ? "0" : data.earlyBirdPrice,
         standardPrice: isOnline ? "0" : data.standardPrice,
@@ -282,6 +288,8 @@ export default function AdminEventsPage() {
         eventType: "regional",
         startDate: "",
         endDate: "",
+        startTime: "",
+        endTime: "",
         founderPrice: "297",
         earlyBirdPrice: "397",
         standardPrice: "497",
@@ -943,6 +951,31 @@ export default function AdminEventsPage() {
                   data-testid="input-create-end-date"
                 />
                 <p className="text-xs text-muted-foreground">Leave blank if single-day event</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="create-start-time">Start Time</Label>
+                <Input
+                  id="create-start-time"
+                  type="time"
+                  value={createForm.startTime}
+                  onChange={(e) => setCreateForm({ ...createForm, startTime: e.target.value })}
+                  data-testid="input-create-start-time"
+                />
+                <p className="text-xs text-muted-foreground">e.g., 09:00 AM</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="create-end-time">End Time</Label>
+                <Input
+                  id="create-end-time"
+                  type="time"
+                  value={createForm.endTime}
+                  onChange={(e) => setCreateForm({ ...createForm, endTime: e.target.value })}
+                  data-testid="input-create-end-time"
+                />
+                <p className="text-xs text-muted-foreground">e.g., 04:00 PM</p>
               </div>
             </div>
 
