@@ -3775,12 +3775,18 @@ export async function registerRoutes(
       let branding = await storage.getPartnerBranding(user.id);
       
       if (!branding) {
+        // When admin creates branding record, also enable displayOnWebsite so it shows publicly
         branding = await storage.createPartnerBranding({
           userId: user.id,
           approvedForDisplay,
+          displayOnWebsite: true,
         });
       } else {
-        branding = await storage.updatePartnerBranding(user.id, { approvedForDisplay });
+        // When admin approves, also ensure displayOnWebsite is true so partner appears publicly
+        const updateData = approvedForDisplay 
+          ? { approvedForDisplay, displayOnWebsite: true }
+          : { approvedForDisplay };
+        branding = await storage.updatePartnerBranding(user.id, updateData);
       }
 
       res.json(branding);
