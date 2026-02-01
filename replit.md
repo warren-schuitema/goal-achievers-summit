@@ -62,6 +62,11 @@ Preferred communication style: Simple, everyday language.
   - `/api/checkout/online-registration` endpoint processes free registrations
   - Confirmation emails sent via `sendOnlineEventConfirmation()` include Zoom link
   - Event cards and detail pages display "Online" badge with "FREE" indicator
+- **Event Scheduling**: Events now support start and end times
+  - `startTime` and `endTime` text columns store times in "HH:mm" format (e.g., "09:00", "16:00")
+  - Admin event form includes time input fields for both start and end times
+  - Event detail page and checkout page display formatted times (e.g., "9:00 AM - 4:00 PM")
+  - Time display is optional - if no time is set, dates are shown without times
 
 ### Project Structure
 ```
