@@ -68,10 +68,10 @@ const testimonials = [
 ];
 
 const featuredSpeakers = [
-  { id: "1", name: "Phil R. Taylor", title: "Summit Host & Founder", company: "Goal Achievers Summit" },
-  { id: "2", name: "Featured Speaker", title: "Leadership Expert", company: "Coming Soon" },
-  { id: "3", name: "Featured Speaker", title: "Business Strategist", company: "Coming Soon" },
-  { id: "4", name: "Featured Speaker", title: "Mindset Coach", company: "Coming Soon" },
+  { id: "1", name: "Featured Speaker", title: "Leadership Expert", company: "Coming Soon" },
+  { id: "2", name: "Featured Speaker", title: "Business Strategist", company: "Coming Soon" },
+  { id: "3", name: "Featured Speaker", title: "Mindset Coach", company: "Coming Soon" },
+  { id: "4", name: "Featured Speaker", title: "Peak Performance Coach", company: "Coming Soon" },
 ];
 
 export default function HomePage() {
