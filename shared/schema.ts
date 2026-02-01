@@ -7,7 +7,7 @@ export const userRoleEnum = pgEnum("user_role", ["admin", "speaker", "exhibitor"
 export const applicationStatusEnum = pgEnum("application_status", ["pending", "approved", "rejected"]);
 export const eventDecisionStatusEnum = pgEnum("event_decision_status", ["pending", "approved", "denied"]);
 export const eventTypeEnum = pgEnum("event_type", ["regional", "main", "online"]);
-export const ticketTierEnum = pgEnum("ticket_tier", ["founders", "early_bird", "standard", "special"]);
+export const ticketTierEnum = pgEnum("ticket_tier", ["founders", "early_bird", "standard", "special", "promo"]);
 
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
