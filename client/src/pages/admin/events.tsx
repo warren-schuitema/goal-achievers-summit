@@ -59,13 +59,14 @@ interface EventWithDetails {
   state: string;
   venue: string | null;
   region: string | null;
-  eventType: "regional" | "main";
+  eventType: "regional" | "main" | "online";
   startDate: string;
   endDate: string;
   founderPrice: string;
   earlyBirdPrice: string;
   standardPrice: string;
   specialPrice: string | null;
+  zoomLink: string | null;
   isPublished: boolean;
   speakerCount?: number;
   exhibitorCount?: number;
@@ -118,7 +119,7 @@ export default function AdminEventsPage() {
     state: "",
     venue: "",
     description: "",
-    eventType: "regional" as "regional" | "main",
+    eventType: "regional" as "regional" | "main" | "online",
     startDate: "",
     endDate: "",
     founderPrice: "297",
@@ -126,6 +127,7 @@ export default function AdminEventsPage() {
     standardPrice: "497",
     specialPrice: "",
     hotelLink: "",
+    zoomLink: "",
     expectedAttendance: "300",
     isPublished: false,
   });
@@ -241,6 +243,9 @@ export default function AdminEventsPage() {
       const baseSlug = data.city.toLowerCase().replace(/\s+/g, '-') + '-2026';
       const uniqueSuffix = Date.now().toString(36);
       const slug = events?.some(e => e.slug === baseSlug) ? `${baseSlug}-${uniqueSuffix}` : baseSlug;
+      
+      // For online events, set prices to 0
+      const isOnline = data.eventType === 'online';
       const eventData = {
         name: data.name || `Goal Achievers Summit ${data.city} 2026`,
         slug,
@@ -251,11 +256,12 @@ export default function AdminEventsPage() {
         eventType: data.eventType,
         startDate: new Date(data.startDate).toISOString(),
         endDate: new Date(data.endDate || data.startDate).toISOString(),
-        founderPrice: data.founderPrice,
-        earlyBirdPrice: data.earlyBirdPrice,
-        standardPrice: data.standardPrice,
-        specialPrice: data.specialPrice || null,
-        hotelLink: data.hotelLink || null,
+        founderPrice: isOnline ? "0" : data.founderPrice,
+        earlyBirdPrice: isOnline ? "0" : data.earlyBirdPrice,
+        standardPrice: isOnline ? "0" : data.standardPrice,
+        specialPrice: isOnline ? null : (data.specialPrice || null),
+        hotelLink: isOnline ? null : (data.hotelLink || null),
+        zoomLink: isOnline ? (data.zoomLink || null) : null,
         expectedAttendance: parseInt(data.expectedAttendance) || 300,
         isPublished: data.isPublished,
       };
@@ -281,6 +287,7 @@ export default function AdminEventsPage() {
         standardPrice: "497",
         specialPrice: "",
         hotelLink: "",
+        zoomLink: "",
         expectedAttendance: "300",
         isPublished: false,
       });
@@ -843,7 +850,16 @@ export default function AdminEventsPage() {
                 <Label htmlFor="create-event-type">Event Type</Label>
                 <Select
                   value={createForm.eventType}
-                  onValueChange={(value: "regional" | "main") => setCreateForm({ ...createForm, eventType: value })}
+                  onValueChange={(value: "regional" | "main" | "online") => {
+                    const isOnline = value === "online";
+                    setCreateForm({ 
+                      ...createForm, 
+                      eventType: value,
+                      founderPrice: isOnline ? "0" : (createForm.founderPrice === "0" ? "297" : createForm.founderPrice),
+                      earlyBirdPrice: isOnline ? "0" : (createForm.earlyBirdPrice === "0" ? "397" : createForm.earlyBirdPrice),
+                      standardPrice: isOnline ? "0" : (createForm.standardPrice === "0" ? "497" : createForm.standardPrice),
+                    });
+                  }}
                 >
                   <SelectTrigger id="create-event-type" data-testid="select-event-type">
                     <SelectValue />
@@ -851,6 +867,7 @@ export default function AdminEventsPage() {
                   <SelectContent>
                     <SelectItem value="regional">Regional Summit</SelectItem>
                     <SelectItem value="main">Main Event</SelectItem>
+                    <SelectItem value="online">Online / Webinar</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -861,7 +878,7 @@ export default function AdminEventsPage() {
                 <Label htmlFor="create-city">City *</Label>
                 <Input
                   id="create-city"
-                  placeholder="e.g., Denver"
+                  placeholder={createForm.eventType === "online" ? "e.g., ONLINE" : "e.g., Denver"}
                   value={createForm.city}
                   onChange={(e) => setCreateForm({ ...createForm, city: e.target.value })}
                   data-testid="input-create-city"
@@ -871,7 +888,7 @@ export default function AdminEventsPage() {
                 <Label htmlFor="create-state">State *</Label>
                 <Input
                   id="create-state"
-                  placeholder="e.g., CO"
+                  placeholder={createForm.eventType === "online" ? "e.g., WEBINAR" : "e.g., CO"}
                   value={createForm.state}
                   onChange={(e) => setCreateForm({ ...createForm, state: e.target.value })}
                   data-testid="input-create-state"
@@ -879,16 +896,31 @@ export default function AdminEventsPage() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="create-venue">Venue</Label>
-              <Input
-                id="create-venue"
-                placeholder="Enter venue name"
-                value={createForm.venue}
-                onChange={(e) => setCreateForm({ ...createForm, venue: e.target.value })}
-                data-testid="input-create-venue"
-              />
-            </div>
+            {createForm.eventType === "online" ? (
+              <div className="space-y-2">
+                <Label htmlFor="create-zoom-link">Zoom Meeting Link *</Label>
+                <Input
+                  id="create-zoom-link"
+                  type="url"
+                  placeholder="https://zoom.us/j/..."
+                  value={createForm.zoomLink}
+                  onChange={(e) => setCreateForm({ ...createForm, zoomLink: e.target.value })}
+                  data-testid="input-create-zoom-link"
+                />
+                <p className="text-xs text-muted-foreground">Registrants will receive this link via email</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label htmlFor="create-venue">Venue</Label>
+                <Input
+                  id="create-venue"
+                  placeholder="Enter venue name"
+                  value={createForm.venue}
+                  onChange={(e) => setCreateForm({ ...createForm, venue: e.target.value })}
+                  data-testid="input-create-venue"
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -926,85 +958,108 @@ export default function AdminEventsPage() {
               />
             </div>
 
-            <div className="space-y-4">
-              <h3 className="font-semibold">Pricing</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="create-founder-price">Founder's Rate</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                    <Input
-                      id="create-founder-price"
-                      type="number"
-                      step="0.01"
-                      className="pl-7"
-                      value={createForm.founderPrice}
-                      onChange={(e) => setCreateForm({ ...createForm, founderPrice: e.target.value })}
-                      data-testid="input-create-founder-price"
-                    />
+            {createForm.eventType === "online" ? (
+              <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
+                <p className="text-sm text-green-700 dark:text-green-400">
+                  This is a FREE online event. Registrants will receive the Zoom link via confirmation email.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <h3 className="font-semibold">Pricing</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="create-founder-price">Founder's Rate</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                      <Input
+                        id="create-founder-price"
+                        type="number"
+                        step="0.01"
+                        className="pl-7"
+                        value={createForm.founderPrice}
+                        onChange={(e) => setCreateForm({ ...createForm, founderPrice: e.target.value })}
+                        data-testid="input-create-founder-price"
+                      />
+                    </div>
                   </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="create-early-bird-price">Early Bird</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                    <Input
-                      id="create-early-bird-price"
-                      type="number"
-                      step="0.01"
-                      className="pl-7"
-                      value={createForm.earlyBirdPrice}
-                      onChange={(e) => setCreateForm({ ...createForm, earlyBirdPrice: e.target.value })}
-                      data-testid="input-create-early-bird-price"
-                    />
+                  <div className="space-y-2">
+                    <Label htmlFor="create-early-bird-price">Early Bird</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                      <Input
+                        id="create-early-bird-price"
+                        type="number"
+                        step="0.01"
+                        className="pl-7"
+                        value={createForm.earlyBirdPrice}
+                        onChange={(e) => setCreateForm({ ...createForm, earlyBirdPrice: e.target.value })}
+                        data-testid="input-create-early-bird-price"
+                      />
+                    </div>
                   </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="create-standard-price">Standard</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                    <Input
-                      id="create-standard-price"
-                      type="number"
-                      step="0.01"
-                      className="pl-7"
-                      value={createForm.standardPrice}
-                      onChange={(e) => setCreateForm({ ...createForm, standardPrice: e.target.value })}
-                      data-testid="input-create-standard-price"
-                    />
+                  <div className="space-y-2">
+                    <Label htmlFor="create-standard-price">Standard</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                      <Input
+                        id="create-standard-price"
+                        type="number"
+                        step="0.01"
+                        className="pl-7"
+                        value={createForm.standardPrice}
+                        onChange={(e) => setCreateForm({ ...createForm, standardPrice: e.target.value })}
+                        data-testid="input-create-standard-price"
+                      />
+                    </div>
                   </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="create-special-price">Special Price</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                    <Input
-                      id="create-special-price"
-                      type="number"
-                      step="0.01"
-                      className="pl-7"
-                      placeholder="Optional"
-                      value={createForm.specialPrice}
-                      onChange={(e) => setCreateForm({ ...createForm, specialPrice: e.target.value })}
-                      data-testid="input-create-special-price"
-                    />
+                  <div className="space-y-2">
+                    <Label htmlFor="create-special-price">Special Price</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                      <Input
+                        id="create-special-price"
+                        type="number"
+                        step="0.01"
+                        className="pl-7"
+                        placeholder="Optional"
+                        value={createForm.specialPrice}
+                        onChange={(e) => setCreateForm({ ...createForm, specialPrice: e.target.value })}
+                        data-testid="input-create-special-price"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="create-hotel-link">Hotel Link</Label>
-                <Input
-                  id="create-hotel-link"
-                  type="url"
-                  placeholder="https://..."
-                  value={createForm.hotelLink}
-                  onChange={(e) => setCreateForm({ ...createForm, hotelLink: e.target.value })}
-                  data-testid="input-create-hotel-link"
-                />
+            {createForm.eventType !== "online" && (
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="create-hotel-link">Hotel Link</Label>
+                  <Input
+                    id="create-hotel-link"
+                    type="url"
+                    placeholder="https://..."
+                    value={createForm.hotelLink}
+                    onChange={(e) => setCreateForm({ ...createForm, hotelLink: e.target.value })}
+                    data-testid="input-create-hotel-link"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="create-attendance">Expected Attendance</Label>
+                  <Input
+                    id="create-attendance"
+                    type="number"
+                    value={createForm.expectedAttendance}
+                    onChange={(e) => setCreateForm({ ...createForm, expectedAttendance: e.target.value })}
+                    data-testid="input-create-attendance"
+                  />
+                </div>
               </div>
+            )}
+
+            {createForm.eventType === "online" && (
               <div className="space-y-2">
                 <Label htmlFor="create-attendance">Expected Attendance</Label>
                 <Input
@@ -1012,10 +1067,10 @@ export default function AdminEventsPage() {
                   type="number"
                   value={createForm.expectedAttendance}
                   onChange={(e) => setCreateForm({ ...createForm, expectedAttendance: e.target.value })}
-                  data-testid="input-create-attendance"
+                  data-testid="input-create-attendance-online"
                 />
               </div>
-            </div>
+            )}
 
             <div className="flex items-center gap-2">
               <Switch

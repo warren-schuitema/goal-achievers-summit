@@ -2896,6 +2896,94 @@ export async function registerRoutes(
     }
   });
 
+  // Free registration for online/webinar events (no payment, sends confirmation email with Zoom link)
+  app.post("/api/checkout/online-registration", checkoutRateLimit, async (req: Request, res: Response) => {
+    try {
+      const { eventId, buyerFirstName, buyerLastName, buyerEmail } = req.body;
+
+      // Validate required fields
+      if (!eventId || !buyerFirstName || !buyerLastName || !buyerEmail) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      // Basic email validation
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(buyerEmail)) {
+        return res.status(400).json({ error: "Invalid email format" });
+      }
+
+      // Get the event
+      const event = await storage.getEvent(eventId);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+
+      // Verify this is an online event
+      if (event.eventType !== 'online') {
+        return res.status(400).json({ error: "This endpoint is only for online events" });
+      }
+
+      // Verify event is published
+      if (!event.isPublished) {
+        return res.status(400).json({ error: "This event is not available for registration" });
+      }
+
+      // Check if Zoom link is configured
+      if (!event.zoomLink) {
+        return res.status(400).json({ error: "Online event is not configured properly (missing meeting link)" });
+      }
+
+      const buyerName = `${buyerFirstName} ${buyerLastName}`.trim();
+
+      // Create free purchase record (no payment)
+      const purchase = await storage.createPurchase({
+        eventId,
+        ticketTier: "standard",
+        quantity: 1,
+        totalAmount: "0.00",
+        buyerEmail,
+        buyerName,
+        buyerFirstName,
+        buyerLastName,
+        isIncludedTicket: false,
+        status: "confirmed",
+      });
+
+      // Send confirmation email with Zoom link
+      const { sendOnlineEventConfirmation } = await import('./email');
+      const eventDate = new Date(event.startDate).toLocaleDateString('en-US', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short'
+      });
+
+      await sendOnlineEventConfirmation({
+        firstName: buyerFirstName,
+        lastName: buyerLastName,
+        email: buyerEmail,
+        eventName: event.name,
+        eventDate,
+        zoomLink: event.zoomLink,
+      });
+
+      console.log(`Online event registration for ${buyerEmail} on ${event.name}`);
+
+      res.json({ 
+        success: true,
+        message: "Registration successful! Check your email for the event details and Zoom link.",
+        purchaseId: purchase.id,
+        eventName: event.name,
+      });
+    } catch (error) {
+      console.error("Error processing online event registration:", error);
+      res.status(500).json({ error: "Failed to process registration" });
+    }
+  });
+
   // Stripe checkout routes
   app.get("/api/stripe/publishable-key", async (req: Request, res: Response) => {
     try {

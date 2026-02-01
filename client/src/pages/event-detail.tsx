@@ -48,7 +48,7 @@ interface EventData {
   state: string;
   venue: string | null;
   region: string;
-  eventType: "regional" | "main";
+  eventType: "regional" | "main" | "online";
   startDate: string;
   endDate: string;
   founderPrice: string;
@@ -57,6 +57,7 @@ interface EventData {
   specialPrice: string | null;
   expectedAttendance: number;
   isPublished: boolean;
+  zoomLink?: string | null;
 }
 
 interface ParticipantData {
@@ -244,6 +245,7 @@ export default function EventDetailPage() {
   }
 
   const isMain = event.eventType === "main";
+  const isOnline = event.eventType === "online";
   const eventDate = new Date(event.startDate);
   const currentTier = calculateTicketTier(eventDate);
   const currentTierLabel = getTicketTierLabel(currentTier);
@@ -263,6 +265,23 @@ export default function EventDetailPage() {
 
   // Only show the current pricing tier (based on days until event)
   const getCurrentTierData = () => {
+    // Online events are always free
+    if (isOnline) {
+      return {
+        name: "Free Registration",
+        price: 0,
+        description: "Join us online - No cost!",
+        features: [
+          "Live webinar access",
+          "Interactive Q&A",
+          "Zoom link via email",
+          "Recording access (if available)",
+        ],
+        isPopular: true,
+        onSelect: handleGetTickets,
+      };
+    }
+
     const baseFeatures = isMain
       ? [
           "2-day full access",
@@ -346,12 +365,18 @@ export default function EventDetailPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={isMain ? "default" : "secondary"} className={isMain ? "bg-gold text-foreground" : ""}>
-                  {isMain ? "Main Event" : "Regional Summit"} • {event.region}
+                <Badge variant={isMain ? "default" : isOnline ? "outline" : "secondary"} className={isMain ? "bg-gold text-foreground" : isOnline ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border-blue-300" : ""}>
+                  {isOnline ? "Online Webinar" : isMain ? "Main Event" : "Regional Summit"} {!isOnline && `• ${event.region}`}
                 </Badge>
-                <Badge variant="outline" className="text-gold-dark dark:text-gold border-gold-dark dark:border-gold">
-                  {currentTierLabel} Available
-                </Badge>
+                {isOnline ? (
+                  <Badge variant="outline" className="text-green-600 dark:text-green-400 border-green-600 dark:border-green-400">
+                    FREE
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-gold-dark dark:text-gold border-gold-dark dark:border-gold">
+                    {currentTierLabel} Available
+                  </Badge>
+                )}
               </div>
               <h1 className="text-4xl md:text-6xl font-bold font-display">
                 Goal Achievers Summit<br />
@@ -365,10 +390,17 @@ export default function EventDetailPage() {
                   <Calendar className="h-5 w-5 text-gold-dark dark:text-gold" />
                   <span>{formattedDate}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <MapPin className="h-5 w-5 text-gold-dark dark:text-gold" />
-                  <span>{event.city}, {event.state}</span>
-                </div>
+                {isOnline ? (
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-5 w-5 text-gold-dark dark:text-gold" />
+                    <span>Online via Zoom</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <MapPin className="h-5 w-5 text-gold-dark dark:text-gold" />
+                    <span>{event.city}, {event.state}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   <Users className="h-5 w-5 text-gold-dark dark:text-gold" />
                   <span>{event.expectedAttendance}+ Expected</span>
@@ -381,10 +413,10 @@ export default function EventDetailPage() {
                     className="bg-gold-dark hover:bg-gold-dark/90 text-white gap-2"
                     data-testid="button-event-register"
                   >
-                    Register Now from ${currentPrice}
+                    {isOnline ? "Register for Free" : `Register Now from $${currentPrice}`}
                   </Button>
                 </Link>
-                {event.venue && (
+                {!isOnline && event.venue && (
                   <Button size="lg" variant="outline" className="gap-2" data-testid="button-event-hotel">
                     <Hotel className="h-5 w-5" />
                     Book Hotel
@@ -401,20 +433,22 @@ export default function EventDetailPage() {
                   <dd className="font-medium">{formattedDate}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Location</dt>
-                  <dd className="font-medium">{event.city}, {event.state}</dd>
+                  <dt className="text-muted-foreground">{isOnline ? "Format" : "Location"}</dt>
+                  <dd className="font-medium">{isOnline ? "Online Webinar (Zoom)" : `${event.city}, ${event.state}`}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">Duration</dt>
-                  <dd className="font-medium">{isMain ? "2 Days" : "1 Day"}</dd>
+                  <dd className="font-medium">{isOnline ? "Live Session" : isMain ? "2 Days" : "1 Day"}</dd>
                 </div>
+                {!isOnline && (
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Time</dt>
+                    <dd className="font-medium">9:00 AM - 4:00 PM</dd>
+                  </div>
+                )}
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Time</dt>
-                  <dd className="font-medium">9:00 AM - 4:00 PM</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Current Rate</dt>
-                  <dd className="font-medium text-gold-dark dark:text-gold">{currentTierLabel}</dd>
+                  <dt className="text-muted-foreground">{isOnline ? "Price" : "Current Rate"}</dt>
+                  <dd className="font-medium text-gold-dark dark:text-gold">{isOnline ? "FREE" : currentTierLabel}</dd>
                 </div>
               </dl>
             </Card>

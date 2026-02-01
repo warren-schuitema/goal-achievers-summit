@@ -147,11 +147,34 @@ export default function Checkout() {
     fetchChallenge();
   }, []);
 
+  // Check if this is an online/webinar event (free registration)
+  const isOnlineEvent = event?.eventType === 'online';
+
   const handleSubmit = async (data: CheckoutFormData) => {
     if (!event) return;
 
     setIsProcessing(true);
     try {
+      // Check if this is an online event (free, no payment required)
+      if (isOnlineEvent) {
+        const onlineResponse = await apiRequest("POST", "/api/checkout/online-registration", {
+          eventId: event.id,
+          buyerFirstName: data.firstName.trim(),
+          buyerLastName: data.lastName.trim(),
+          buyerEmail: data.email.trim(),
+        });
+
+        const onlineResult = await onlineResponse.json();
+
+        if (onlineResult.success) {
+          setSuccessMessage(onlineResult.message || "Registration successful! Check your email for the Zoom link.");
+          setIsProcessing(false);
+          return;
+        } else {
+          throw new Error(onlineResult.error || "Failed to process registration");
+        }
+      }
+
       // Check if this is a free registration via event-specific promo code
       if (codeValidation?.isPromoCode && codeValidation?.isFreeTicket) {
         // Use the free registration endpoint (bypasses Stripe entirely)
@@ -371,50 +394,68 @@ export default function Checkout() {
                       )}
                     />
 
-                    <Separator />
+                    {/* Hide promo code field for online events (they're always free) */}
+                    {!isOnlineEvent && (
+                      <>
+                        <Separator />
 
-                    <FormField
-                      control={form.control}
-                      name="speakerCode"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Speaker Promotion Code (Optional)</FormLabel>
-                          <FormControl>
-                            <div className="relative">
-                              <Input 
-                                placeholder="Enter code if you have one"
-                                {...field}
-                                onChange={(e) => field.onChange(e.target.value.toUpperCase())}
-                                data-testid="input-speaker-code"
-                              />
-                              {isValidatingCode && (
-                                <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                        <FormField
+                          control={form.control}
+                          name="speakerCode"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Speaker Promotion Code (Optional)</FormLabel>
+                              <FormControl>
+                                <div className="relative">
+                                  <Input 
+                                    placeholder="Enter code if you have one"
+                                    {...field}
+                                    onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                                    data-testid="input-speaker-code"
+                                  />
+                                  {isValidatingCode && (
+                                    <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                                  )}
+                                </div>
+                              </FormControl>
+                              {codeValidation && (
+                                <div className={`text-sm mt-2 flex items-start gap-2 ${codeValidation.valid ? 'text-green-600' : 'text-destructive'}`}>
+                                  {codeValidation.valid ? (
+                                    codeValidation.hasFreeTicketsAvailable ? (
+                                      <Gift className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                                    ) : (
+                                      <CheckCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                                    )
+                                  ) : (
+                                    <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                                  )}
+                                  <span>{codeValidation.message}</span>
+                                </div>
                               )}
-                            </div>
-                          </FormControl>
-                          {codeValidation && (
-                            <div className={`text-sm mt-2 flex items-start gap-2 ${codeValidation.valid ? 'text-green-600' : 'text-destructive'}`}>
-                              {codeValidation.valid ? (
-                                codeValidation.hasFreeTicketsAvailable ? (
-                                  <Gift className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                                ) : (
-                                  <CheckCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                                )
-                              ) : (
-                                <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                              )}
-                              <span>{codeValidation.message}</span>
-                            </div>
+                              <FormMessage />
+                            </FormItem>
                           )}
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
+                        />
+                      </>
+                    )}
 
                     <Separator />
 
-                    {/* Only show challenge verification for paid tickets */}
-                    {!(codeValidation?.isPromoCode && codeValidation?.isFreeTicket) && challenge && (
+                    {/* Free online event message */}
+                    {isOnlineEvent && (
+                      <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                        <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400">
+                          <Gift className="h-5 w-5" />
+                          <span className="font-medium">FREE Online Event</span>
+                        </div>
+                        <p className="text-sm text-blue-600 dark:text-blue-500 mt-1">
+                          Register below to receive the Zoom link via email. No payment required.
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Only show challenge verification for paid tickets (not online events, not promo codes) */}
+                    {!isOnlineEvent && !(codeValidation?.isPromoCode && codeValidation?.isFreeTicket) && challenge && (
                       <div className="bg-muted/50 rounded-lg p-4">
                         <Label className="text-sm font-medium">Security Verification</Label>
                         <p className="text-sm text-muted-foreground mb-2">{challenge.question}</p>
@@ -446,13 +487,18 @@ export default function Checkout() {
                       type="submit" 
                       className="w-full" 
                       size="lg"
-                      disabled={isProcessing || (!(codeValidation?.isPromoCode && codeValidation?.isFreeTicket) && !challengeAnswer)}
+                      disabled={isProcessing || (!isOnlineEvent && !(codeValidation?.isPromoCode && codeValidation?.isFreeTicket) && !challengeAnswer)}
                       data-testid="button-submit-checkout"
                     >
                       {isProcessing ? (
                         <>
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                           Processing...
+                        </>
+                      ) : isOnlineEvent ? (
+                        <>
+                          <CheckCircle className="mr-2 h-4 w-4" />
+                          Register for Free Event
                         </>
                       ) : codeValidation?.isPromoCode && codeValidation?.isFreeTicket ? (
                         <>
@@ -485,15 +531,22 @@ export default function Checkout() {
               <CardContent className="space-y-4">
                 <div>
                   <h3 className="font-semibold">{event.name}</h3>
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                    <MapPin className="h-3 w-3" />
-                    <span>{event.city}, {event.state}</span>
-                  </div>
+                  {isOnlineEvent ? (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                      <CheckCircle className="h-3 w-3" />
+                      <span>Online Webinar</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
+                      <MapPin className="h-3 w-3" />
+                      <span>{event.city}, {event.state}</span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Calendar className="h-3 w-3" />
                     <span>{formatDateUTC(event.startDate, "weekdayFull")}</span>
                   </div>
-                  {event.venue && (
+                  {!isOnlineEvent && event.venue && (
                     <p className="text-sm text-muted-foreground mt-1">{event.venue}</p>
                   )}
                 </div>
@@ -503,21 +556,25 @@ export default function Checkout() {
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
                     <span>Ticket Type</span>
-                    <Badge variant="secondary">{tierLabel}</Badge>
+                    <Badge variant="secondary">{isOnlineEvent ? "Online Access" : tierLabel}</Badge>
                   </div>
                   <div className="flex justify-between text-sm">
                     <span>Quantity</span>
                     <span>1</span>
                   </div>
-                  <div className="flex justify-between text-sm">
-                    <span>Price per ticket</span>
-                    <span>${basePrice.toFixed(2)}</span>
-                  </div>
-                  {codeValidation?.valid && codeValidation.hasFreeTicketsAvailable && (
-                    <div className="flex justify-between text-sm text-green-600">
-                      <span>Speaker Code Discount</span>
-                      <span>-${basePrice.toFixed(2)}</span>
-                    </div>
+                  {!isOnlineEvent && (
+                    <>
+                      <div className="flex justify-between text-sm">
+                        <span>Price per ticket</span>
+                        <span>${basePrice.toFixed(2)}</span>
+                      </div>
+                      {codeValidation?.valid && codeValidation.hasFreeTicketsAvailable && (
+                        <div className="flex justify-between text-sm text-green-600">
+                          <span>Speaker Code Discount</span>
+                          <span>-${basePrice.toFixed(2)}</span>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -525,8 +582,8 @@ export default function Checkout() {
 
                 <div className="flex justify-between font-semibold text-lg">
                   <span>Total</span>
-                  <span className={effectivePrice === 0 ? "text-green-600" : ""}>
-                    {effectivePrice === 0 ? "FREE" : `$${effectivePrice.toFixed(2)}`}
+                  <span className={(isOnlineEvent || effectivePrice === 0) ? "text-green-600" : ""}>
+                    {isOnlineEvent || effectivePrice === 0 ? "FREE" : `$${effectivePrice.toFixed(2)}`}
                   </span>
                 </div>
 

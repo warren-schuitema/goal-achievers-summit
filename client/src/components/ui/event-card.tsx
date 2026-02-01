@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { Calendar, MapPin, Users, ArrowRight } from "lucide-react";
+import { Calendar, MapPin, Users, ArrowRight, Monitor } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ interface EventCardProps {
   description: string;
   earlyBirdPrice: number;
   standardPrice: number;
-  type: "regional" | "main";
+  type: "regional" | "main" | "online";
   slug: string;
   expectedAttendance: number;
 }
@@ -34,23 +34,32 @@ export function EventCard({
   expectedAttendance,
 }: EventCardProps) {
   const isMain = type === "main";
+  const isOnline = type === "online";
 
   return (
     <Card
       className={`group relative overflow-visible hover-elevate active-elevate-2 transition-all duration-300 ${
         isMain ? "lg:col-span-2 border-gold/30" : ""
-      }`}
+      } ${isOnline ? "border-blue-300 dark:border-blue-700" : ""}`}
       data-testid={`card-event-${id}`}
     >
-      <div className="absolute -top-3 left-4 z-10">
+      <div className="absolute -top-3 left-4 z-10 flex gap-2">
         <Badge
-          variant={isMain ? "default" : "secondary"}
+          variant={isMain ? "default" : isOnline ? "outline" : "secondary"}
           className={`uppercase tracking-wider text-xs ${
-            isMain ? "bg-gold text-foreground" : ""
+            isMain ? "bg-gold text-foreground" : isOnline ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border-blue-300" : ""
           }`}
         >
-          {isMain ? "Main Event" : "Regional"}
+          {isOnline ? "Online" : isMain ? "Main Event" : "Regional"}
         </Badge>
+        {isOnline && (
+          <Badge
+            variant="outline"
+            className="uppercase tracking-wider text-xs text-green-600 dark:text-green-400 border-green-600 dark:border-green-400"
+          >
+            FREE
+          </Badge>
+        )}
       </div>
 
       <div className="p-6 pt-8">
@@ -69,10 +78,19 @@ export function EventCard({
             <span>{date}</span>
           </div>
           <div className="flex items-center gap-2 text-sm">
-            <MapPin className="h-4 w-4 text-muted-foreground" />
-            <span>
-              {city}, {state}
-            </span>
+            {isOnline ? (
+              <>
+                <Monitor className="h-4 w-4 text-muted-foreground" />
+                <span>Online via Zoom</span>
+              </>
+            ) : (
+              <>
+                <MapPin className="h-4 w-4 text-muted-foreground" />
+                <span>
+                  {city}, {state}
+                </span>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-2 text-sm">
             <Users className="h-4 w-4 text-muted-foreground" />
@@ -86,11 +104,13 @@ export function EventCard({
               className={`w-full gap-2 ${
                 isMain
                   ? "bg-gold-dark hover:bg-gold-dark/90 text-white"
+                  : isOnline
+                  ? "bg-blue-600 hover:bg-blue-700 text-white"
                   : "bg-primary hover:bg-primary/90"
               }`}
               data-testid={`button-register-${id}`}
             >
-              Register Now
+              {isOnline ? "Register for Free" : "Register Now"}
               <ArrowRight className="h-4 w-4" />
             </Button>
           </Link>

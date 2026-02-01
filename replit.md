@@ -10,7 +10,7 @@ This is a full-stack web application for the Goal Achievers Summit - a national 
 - **Admin Dashboard**: Event management, user administration, application review, and reporting
 - **Speaker Attribution System**: Unique affiliate codes with included ticket allocations and tiered payout tracking
 
-The 2026 event schedule includes 6 regional one-day summits (Denver, Dallas, Chicago, Phoenix, Seattle, Atlanta) and a 2-day main event in Orlando.
+The 2026 event schedule includes 6 regional one-day summits (Denver, Dallas, Chicago, Phoenix, Seattle, Atlanta), a 2-day main event in Orlando, plus free online webinar events.
 
 ## User Preferences
 
@@ -54,6 +54,14 @@ Preferred communication style: Simple, everyday language.
   - **Validation endpoints**: `/api/checkout/validate-promo` validates codes, `/api/checkout/free-registration` processes free tickets
   - Admin UI shows promo code and usage count for each event assignment
   - Free registrations bypass Stripe checkout entirely and create confirmed purchases directly in database
+- **Online/Webinar Events**: Free online events with Zoom integration
+  - Event type `online` in schema (alongside `regional` and `main`)
+  - Events table includes `zoomLink` field for storing Zoom meeting URLs
+  - Admin form automatically sets $0 pricing when "online event" is toggled
+  - Checkout page shows simplified registration form (no payment, no promo codes, no challenge)
+  - `/api/checkout/online-registration` endpoint processes free registrations
+  - Confirmation emails sent via `sendOnlineEventConfirmation()` include Zoom link
+  - Event cards and detail pages display "Online" badge with "FREE" indicator
 
 ### Project Structure
 ```

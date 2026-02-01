@@ -733,3 +733,107 @@ export async function sendPasswordResetEmail(data: PasswordResetData): Promise<b
     return false;
   }
 }
+
+interface OnlineEventRegistrationData {
+  firstName: string;
+  lastName: string;
+  email: string;
+  eventName: string;
+  eventDate: string;
+  zoomLink: string;
+}
+
+export async function sendOnlineEventConfirmation(data: OnlineEventRegistrationData): Promise<boolean> {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.log("Email sending skipped - no API key configured");
+      return false;
+    }
+
+    const emailHtml = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+        <div style="background: linear-gradient(135deg, #D4AF37 0%, #B8860B 100%); padding: 30px; text-align: center;">
+          <h1 style="color: white; margin: 0; font-size: 24px;">Registration Confirmed!</h1>
+        </div>
+        
+        <div style="padding: 40px 30px;">
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            Hi ${data.firstName},
+          </p>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            Thank you for registering for our upcoming online event! You're all set to join us.
+          </p>
+          
+          <div style="background: #f8f9fa; padding: 25px; border-radius: 8px; margin: 25px 0; border-left: 4px solid #D4AF37;">
+            <h2 style="color: #333; margin: 0 0 15px 0; font-size: 18px;">${data.eventName}</h2>
+            <p style="color: #666; margin: 0 0 10px 0; font-size: 15px;">
+              <strong>Date:</strong> ${data.eventDate}
+            </p>
+            <p style="color: #666; margin: 0; font-size: 15px;">
+              <strong>Format:</strong> Online Webinar
+            </p>
+          </div>
+          
+          <div style="text-align: center; margin: 35px 0;">
+            <a href="${data.zoomLink}" style="display: inline-block; background: #2D8CFF; color: white; padding: 16px 45px; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">
+              Join Zoom Meeting
+            </a>
+          </div>
+          
+          <div style="background: #e8f4fd; padding: 20px; border-radius: 8px; margin: 25px 0;">
+            <p style="color: #0066cc; margin: 0; font-size: 14px; line-height: 1.5;">
+              <strong>Important:</strong> Save this email! The button above contains your unique meeting link. We recommend adding this event to your calendar and joining a few minutes early.
+            </p>
+          </div>
+          
+          <p style="font-size: 14px; color: #666; margin-top: 25px;">
+            If the button doesn't work, copy and paste this link into your browser:
+          </p>
+          <p style="font-size: 13px; color: #999; word-break: break-all; background: #f5f5f5; padding: 10px; border-radius: 4px;">
+            ${data.zoomLink}
+          </p>
+          
+          <p style="font-size: 14px; color: #666; margin-top: 30px;">
+            If you have any questions, please contact us at 
+            <a href="mailto:info@goalachieverssummit.com" style="color: #D4AF37;">info@goalachieverssummit.com</a>.
+          </p>
+          
+          <p style="font-size: 16px; color: #333; margin-top: 30px;">
+            See you there!<br>
+            <strong>The Goal Achievers Summit Team</strong>
+          </p>
+        </div>
+        
+        <div style="background: #333; color: #999; padding: 20px; text-align: center; font-size: 12px;">
+          <p style="margin: 0;">Goal Achievers Summit 2026</p>
+          <p style="margin: 10px 0 0 0;">
+            <a href="https://goalachieverssummit.com" style="color: #D4AF37;">goalachieverssummit.com</a>
+          </p>
+          <p style="margin: 15px 0 0 0; font-size: 11px; color: #666;">
+            This is an automated email. Please do not reply directly to this message.
+          </p>
+        </div>
+      </div>
+    `;
+
+    const result = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: data.email,
+      subject: `Registration Confirmed: ${data.eventName}`,
+      html: emailHtml,
+    });
+
+    if (result.error) {
+      console.error(`[EMAIL ALERT] Failed to send online event confirmation to ${data.email}:`, result.error);
+      return false;
+    }
+
+    console.log(`Online event confirmation sent to ${data.email} (id: ${result.data?.id})`);
+    return true;
+  } catch (error) {
+    console.error("[EMAIL ALERT] Error sending online event confirmation:", error);
+    return false;
+  }
+}
