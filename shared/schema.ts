@@ -6,7 +6,7 @@ import { z } from "zod";
 export const userRoleEnum = pgEnum("user_role", ["admin", "speaker", "exhibitor", "vendor", "partner", "attendee", "potential_lead"]);
 export const applicationStatusEnum = pgEnum("application_status", ["pending", "approved", "rejected"]);
 export const eventDecisionStatusEnum = pgEnum("event_decision_status", ["pending", "approved", "denied"]);
-export const eventTypeEnum = pgEnum("event_type", ["regional", "main"]);
+export const eventTypeEnum = pgEnum("event_type", ["regional", "main", "online"]);
 export const ticketTierEnum = pgEnum("ticket_tier", ["founders", "early_bird", "standard", "special"]);
 
 export const users = pgTable("users", {
@@ -50,6 +50,7 @@ export const events = pgTable("events", {
   specialPrice: decimal("special_price", { precision: 10, scale: 2 }),
   expectedAttendance: integer("expected_attendance").default(300),
   isPublished: boolean("is_published").default(false),
+  zoomLink: text("zoom_link"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
