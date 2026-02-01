@@ -43,7 +43,9 @@ import {
   DollarSign,
   Ticket,
   X,
-  Save
+  Save,
+  ExternalLink,
+  Clock
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -930,52 +932,60 @@ export default function AdminEventsPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="create-start-date">Start Date *</Label>
-                <Input
-                  id="create-start-date"
-                  type="date"
-                  value={createForm.startDate}
-                  onChange={(e) => setCreateForm({ ...createForm, startDate: e.target.value })}
-                  data-testid="input-create-start-date"
-                />
+            {/* Date & Time Section */}
+            <div className="border-t pt-4 space-y-4">
+              <h3 className="font-semibold flex items-center gap-2 text-foreground">
+                <Clock className="h-4 w-4" />
+                Date & Time
+              </h3>
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="create-start-date">Start Date *</Label>
+                  <Input
+                    id="create-start-date"
+                    type="date"
+                    value={createForm.startDate}
+                    onChange={(e) => setCreateForm({ ...createForm, startDate: e.target.value })}
+                    data-testid="input-create-start-date"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="create-end-date">End Date</Label>
+                  <Input
+                    id="create-end-date"
+                    type="date"
+                    value={createForm.endDate}
+                    onChange={(e) => setCreateForm({ ...createForm, endDate: e.target.value })}
+                    data-testid="input-create-end-date"
+                  />
+                  <p className="text-xs text-muted-foreground">Leave blank if single-day event</p>
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="create-end-date">End Date</Label>
-                <Input
-                  id="create-end-date"
-                  type="date"
-                  value={createForm.endDate}
-                  onChange={(e) => setCreateForm({ ...createForm, endDate: e.target.value })}
-                  data-testid="input-create-end-date"
-                />
-                <p className="text-xs text-muted-foreground">Leave blank if single-day event</p>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="create-start-time">Start Time</Label>
-                <Input
-                  id="create-start-time"
-                  type="time"
-                  value={createForm.startTime}
-                  onChange={(e) => setCreateForm({ ...createForm, startTime: e.target.value })}
-                  data-testid="input-create-start-time"
-                />
-                <p className="text-xs text-muted-foreground">e.g., 09:00 AM</p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="create-end-time">End Time</Label>
-                <Input
-                  id="create-end-time"
-                  type="time"
-                  value={createForm.endTime}
-                  onChange={(e) => setCreateForm({ ...createForm, endTime: e.target.value })}
-                  data-testid="input-create-end-time"
-                />
-                <p className="text-xs text-muted-foreground">e.g., 04:00 PM</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="create-start-time">Start Time</Label>
+                  <Input
+                    id="create-start-time"
+                    type="time"
+                    value={createForm.startTime}
+                    onChange={(e) => setCreateForm({ ...createForm, startTime: e.target.value })}
+                    data-testid="input-create-start-time"
+                  />
+                  <p className="text-xs text-muted-foreground">e.g., 09:00 AM</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="create-end-time">End Time</Label>
+                  <Input
+                    id="create-end-time"
+                    type="time"
+                    value={createForm.endTime}
+                    onChange={(e) => setCreateForm({ ...createForm, endTime: e.target.value })}
+                    data-testid="input-create-end-time"
+                  />
+                  <p className="text-xs text-muted-foreground">e.g., 04:00 PM</p>
+                </div>
               </div>
             </div>
 
@@ -1222,6 +1232,20 @@ function EventsList({
             </div>
 
             <div className="flex items-center gap-4" onClick={(e) => e.stopPropagation()}>
+              {event.isPublished && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    window.open(`/events/${event.slug}`, '_blank');
+                  }}
+                  data-testid={`button-view-public-${event.id}`}
+                >
+                  <ExternalLink className="h-4 w-4 mr-1" />
+                  View Public Page
+                </Button>
+              )}
               <div className="flex items-center gap-2">
                 <Label htmlFor={`publish-${event.id}`} className="text-sm">
                   Published
