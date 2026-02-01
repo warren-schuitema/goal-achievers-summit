@@ -400,8 +400,7 @@ export default function EventDetailPage() {
                 )}
               </div>
               <h1 className="text-4xl md:text-6xl font-bold font-display">
-                Goal Achievers Summit<br />
-                <span className="text-gold-dark dark:text-gold">{event.city}</span>
+                {event.name}
               </h1>
               <p className="text-lg text-muted-foreground leading-relaxed">
                 {event.description || `Join us in ${event.city} for a transformational day of goal achievement, leadership, and personal growth.`}
@@ -711,8 +710,9 @@ export default function EventDetailPage() {
             Secure Your Spot Today
           </h2>
           <p className="text-lg text-white/80 mb-8">
-            Don't miss your opportunity to join the Goal Achievers Summit in {event.city}. 
-            {currentTier === "founders" ? " Founder's Rate pricing is available for a limited time." : 
+            Don't miss your opportunity to join {event.name}. 
+            {isOnline ? " Registration is free!" :
+             currentTier === "founders" ? " Founder's Rate pricing is available for a limited time." : 
              currentTier === "early_bird" ? " Early Bird pricing is available now." :
              " Register now to secure your spot."}
           </p>

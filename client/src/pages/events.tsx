@@ -1,10 +1,15 @@
 import { Link } from "wouter";
-import { ArrowRight, Calendar, MapPin, Clock } from "lucide-react";
+import { ArrowRight, Calendar, MapPin, Clock, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MainLayout } from "@/components/layout/main-layout";
 import { SectionHeader } from "@/components/ui/section-header";
 import { EventCard } from "@/components/ui/event-card";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { events2026 } from "@/lib/constants";
+import { useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
+import type { Event } from "@shared/schema";
 import orlandoBanner from "@assets/GOALACHIEVERS26_Orlando_1768684333145.png";
 import venueAerial from "@assets/AERIAL_VIEW__TOWER___LAGOON_POOL__SUNSET__1768684428400.webp";
 
@@ -50,6 +55,14 @@ function getCurrentPrice(event: typeof events2026[0]): { price: number; label: s
 export default function EventsPage() {
   const regionalEvents = events2026.filter((e) => e.type === "regional");
   const mainEvent = events2026.find((e) => e.type === "main");
+  
+  // Fetch online events from database
+  const { data: dbEvents = [] } = useQuery<Event[]>({
+    queryKey: ['/api/events'],
+  });
+  
+  // Filter for online events only (not the hardcoded regional/main events)
+  const onlineEvents = dbEvents.filter((e) => e.eventType === "online" && e.isPublished);
 
   return (
     <MainLayout>
@@ -87,6 +100,59 @@ export default function EventsPage() {
           </div>
         </div>
       </section>
+
+      {/* Online Events Section */}
+      {onlineEvents.length > 0 && (
+        <section className="py-16 md:py-24 bg-muted/30">
+          <div className="max-w-7xl mx-auto px-6 md:px-8">
+            <SectionHeader
+              title="Free Online Events"
+              subtitle="Join us from anywhere in the world for these free virtual sessions designed to help you achieve your goals."
+              centered
+              className="mb-12"
+            />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {onlineEvents.map((event) => (
+                <Link key={event.id} href={`/events/${event.slug}`}>
+                  <Card className="h-full hover-elevate cursor-pointer" data-testid={`card-online-event-${event.id}`}>
+                    <CardContent className="p-6">
+                      <div className="flex items-center gap-2 mb-4">
+                        <Badge variant="secondary" className="bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+                          <Video className="h-3 w-3 mr-1" />
+                          Online Webinar
+                        </Badge>
+                        <Badge variant="secondary" className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                          FREE
+                        </Badge>
+                      </div>
+                      <h3 className="text-lg font-bold font-display mb-2 line-clamp-2">
+                        {event.name}
+                      </h3>
+                      <p className="text-sm text-muted-foreground mb-4 line-clamp-3">
+                        {event.description || "Join us for this transformational online session."}
+                      </p>
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Calendar className="h-4 w-4 text-gold-dark dark:text-gold" />
+                        <span>
+                          {event.startDate ? format(new Date(event.startDate), "MMMM d, yyyy") : "Date TBD"}
+                          {event.startTime && ` | ${event.startTime}`}
+                        </span>
+                      </div>
+                      <div className="mt-4">
+                        <Button variant="outline" className="w-full gap-2" data-testid={`button-register-online-${event.id}`}>
+                          Register Free
+                          <ArrowRight className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {mainEvent && (
         <section className="py-16 md:py-24">
