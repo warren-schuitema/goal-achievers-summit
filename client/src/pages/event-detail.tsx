@@ -51,6 +51,8 @@ interface EventData {
   eventType: "regional" | "main" | "online";
   startDate: string;
   endDate: string;
+  startTime: string | null;
+  endTime: string | null;
   founderPrice: string;
   earlyBirdPrice: string;
   standardPrice: string;
@@ -58,6 +60,16 @@ interface EventData {
   expectedAttendance: number;
   isPublished: boolean;
   zoomLink?: string | null;
+}
+
+// Helper function to format time for display (e.g., "09:00" -> "9:00 AM")
+function formatTimeForDisplay(time: string | null | undefined): string | null {
+  if (!time) return null;
+  const [hours, minutes] = time.split(':').map(Number);
+  if (isNaN(hours) || isNaN(minutes)) return null;
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHour = hours === 0 ? 12 : hours > 12 ? hours - 12 : hours;
+  return `${displayHour}:${minutes.toString().padStart(2, '0')} ${period}`;
 }
 
 interface ParticipantData {
@@ -250,6 +262,15 @@ export default function EventDetailPage() {
   const currentTier = calculateTicketTier(eventDate);
   const currentTierLabel = getTicketTierLabel(currentTier);
   const formattedDate = formatDateUTC(event.startDate);
+  
+  // Format time display
+  const startTimeDisplay = formatTimeForDisplay(event.startTime);
+  const endTimeDisplay = formatTimeForDisplay(event.endTime);
+  const timeDisplay = startTimeDisplay 
+    ? endTimeDisplay 
+      ? `${startTimeDisplay} - ${endTimeDisplay}` 
+      : startTimeDisplay
+    : null;
 
   // Determine current price based on tier
   const currentPrice = currentTier === "founders" 
@@ -388,7 +409,7 @@ export default function EventDetailPage() {
               <div className="flex flex-wrap gap-6 text-sm">
                 <div className="flex items-center gap-2">
                   <Calendar className="h-5 w-5 text-gold-dark dark:text-gold" />
-                  <span>{formattedDate}</span>
+                  <span>{formattedDate}{timeDisplay && ` | ${timeDisplay}`}</span>
                 </div>
                 {isOnline ? (
                   <div className="flex items-center gap-2">
@@ -432,6 +453,12 @@ export default function EventDetailPage() {
                   <dt className="text-muted-foreground">Date</dt>
                   <dd className="font-medium">{formattedDate}</dd>
                 </div>
+                {timeDisplay && (
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Time</dt>
+                    <dd className="font-medium">{timeDisplay}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">{isOnline ? "Format" : "Location"}</dt>
                   <dd className="font-medium">{isOnline ? "Online Webinar (Zoom)" : `${event.city}, ${event.state}`}</dd>
@@ -440,12 +467,6 @@ export default function EventDetailPage() {
                   <dt className="text-muted-foreground">Duration</dt>
                   <dd className="font-medium">{isOnline ? "Live Session" : isMain ? "2 Days" : "1 Day"}</dd>
                 </div>
-                {!isOnline && (
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Time</dt>
-                    <dd className="font-medium">9:00 AM - 4:00 PM</dd>
-                  </div>
-                )}
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">{isOnline ? "Price" : "Current Rate"}</dt>
                   <dd className="font-medium text-gold-dark dark:text-gold">{isOnline ? "FREE" : currentTierLabel}</dd>

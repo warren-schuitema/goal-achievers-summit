@@ -16,6 +16,16 @@ import { calculateTicketTier, getTicketPrice, getTicketTierLabel, type Event } f
 import { formatDateUTC } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
 
+// Helper function to format time for display (e.g., "09:00" -> "9:00 AM")
+function formatTimeForDisplay(time: string | null | undefined): string | null {
+  if (!time) return null;
+  const [hours, minutes] = time.split(':').map(Number);
+  if (isNaN(hours) || isNaN(minutes)) return null;
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHour = hours === 0 ? 12 : hours > 12 ? hours - 12 : hours;
+  return `${displayHour}:${minutes.toString().padStart(2, '0')} ${period}`;
+}
+
 const checkoutFormSchema = z.object({
   firstName: z.string().min(1, "First name is required").max(50, "First name too long"),
   lastName: z.string().min(1, "Last name is required").max(50, "Last name too long"),
@@ -298,6 +308,8 @@ export default function Checkout() {
                 <p className="font-medium">{event.name}</p>
                 <p className="text-sm text-muted-foreground">
                   {event.city}, {event.state} • {formatDateUTC(event.startDate)}
+                  {event.startTime && ` at ${formatTimeForDisplay(event.startTime)}`}
+                  {event.startTime && event.endTime && ` - ${formatTimeForDisplay(event.endTime)}`}
                 </p>
               </div>
               <div className="flex gap-3 justify-center">
@@ -544,7 +556,11 @@ export default function Checkout() {
                   )}
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Calendar className="h-3 w-3" />
-                    <span>{formatDateUTC(event.startDate, "weekdayFull")}</span>
+                    <span>
+                      {formatDateUTC(event.startDate, "weekdayFull")}
+                      {event.startTime && ` at ${formatTimeForDisplay(event.startTime)}`}
+                      {event.startTime && event.endTime && ` - ${formatTimeForDisplay(event.endTime)}`}
+                    </span>
                   </div>
                   {!isOnlineEvent && event.venue && (
                     <p className="text-sm text-muted-foreground mt-1">{event.venue}</p>

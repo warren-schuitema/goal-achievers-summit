@@ -1404,7 +1404,13 @@ export async function registerRoutes(
 
   app.post("/api/admin/events", requireRole("admin"), async (req: Request, res: Response) => {
     try {
-      const event = await storage.createEvent(req.body);
+      // Convert date strings to Date objects for Drizzle timestamp columns
+      const eventData = {
+        ...req.body,
+        startDate: new Date(req.body.startDate),
+        endDate: new Date(req.body.endDate),
+      };
+      const event = await storage.createEvent(eventData);
       
       // If event is published, create allocations for all speakers (regardless of visibility)
       if (event.isPublished) {
@@ -1433,7 +1439,15 @@ export async function registerRoutes(
 
   app.patch("/api/admin/events/:id", requireRole("admin"), async (req: Request, res: Response) => {
     try {
-      const event = await storage.updateEvent(req.params.id, req.body);
+      // Convert date strings to Date objects for Drizzle timestamp columns if provided
+      const updateData = { ...req.body };
+      if (updateData.startDate) {
+        updateData.startDate = new Date(updateData.startDate);
+      }
+      if (updateData.endDate) {
+        updateData.endDate = new Date(updateData.endDate);
+      }
+      const event = await storage.updateEvent(req.params.id, updateData);
       if (!event) {
         return res.status(404).json({ error: "Event not found" });
       }
