@@ -2,9 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Copy, ExternalLink, DollarSign, Ticket, Users } from "lucide-react";
+import { Loader2, Copy, ExternalLink, DollarSign, Ticket, Users, Calendar, MapPin } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { payoutTiers } from "@/lib/constants";
+import { format } from "date-fns";
 
 interface CreditedTicketsProps {
   profile: {
@@ -43,6 +44,28 @@ interface Attribution {
   };
 }
 
+interface ApprovedEvent {
+  eventId: string;
+  eventName: string;
+  city: string;
+  state: string;
+  eventType: string;
+  eventDate: string | null;
+  allocation: number;
+  usedAllocation: number;
+  remainingAllocation: number;
+  promoCode: string | null;
+  maxRedemptions: number;
+  timesRedeemed: number;
+}
+
+interface ApprovedEventsData {
+  approvedEvents: ApprovedEvent[];
+  totalAllocation: number;
+  totalUsed: number;
+  totalRemaining: number;
+}
+
 export default function CreditedTicketsPage({ profile }: CreditedTicketsProps) {
   const { toast } = useToast();
   
@@ -53,11 +76,18 @@ export default function CreditedTicketsPage({ profile }: CreditedTicketsProps) {
   const { data: attributions, isLoading: attributionsLoading } = useQuery<Attribution[]>({
     queryKey: ['/api/speaker/attributions'],
   });
+  
+  const { data: approvedEventsData, isLoading: eventsLoading } = useQuery<ApprovedEventsData>({
+    queryKey: ['/api/speaker/approved-events'],
+  });
 
-  const isLoading = statsLoading || attributionsLoading;
+  const isLoading = statsLoading || attributionsLoading || eventsLoading;
 
   const speakerCode = stats?.speakerCode || profile.speakerProfile?.speakerCode || "";
   const trackingUrl = `https://www.goalachieverssummit.com/credited-registration?gasummitspeaker=${speakerCode}`;
+  
+  // Get events with promo codes
+  const eventsWithPromoCodes = approvedEventsData?.approvedEvents?.filter(e => e.promoCode) || [];
 
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -94,8 +124,8 @@ export default function CreditedTicketsPage({ profile }: CreditedTicketsProps) {
       </div>
 
       <Card className="p-6">
-        <h2 className="text-xl font-semibold mb-4">Your Tracking URL and Promo Code</h2>
-        <p className="text-muted-foreground mb-4">Use the Tracking Link and Promo Code to promote registrations.</p>
+        <h2 className="text-xl font-semibold mb-4">Your Tracking URL and Promo Codes</h2>
+        <p className="text-muted-foreground mb-4">Use the Tracking Link and event-specific Promo Codes to promote registrations.</p>
         
         <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg mb-4">
           <ExternalLink className="h-4 w-4 text-muted-foreground flex-shrink-0" />
@@ -108,12 +138,57 @@ export default function CreditedTicketsPage({ profile }: CreditedTicketsProps) {
           data-testid="button-copy-tracking-url"
         >
           <Copy className="h-4 w-4 mr-2" />
-          Copy Tracking Code
+          Copy Tracking URL
         </Button>
 
-        <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">Your Speaker Promo Code - Instruct users to use during checkout:</p>
-          <p className="font-semibold text-lg font-mono text-gold-dark dark:text-gold">GA{profile.user.firstName}{profile.user.lastName}</p>
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground font-medium">Your Event-Specific Promo Codes</p>
+          <p className="text-sm text-muted-foreground">Each code below is valid only for its specific event. Instruct users to enter the code during checkout.</p>
+          
+          {eventsWithPromoCodes.length > 0 ? (
+            <div className="space-y-3">
+              {eventsWithPromoCodes.map((event) => (
+                <div key={event.eventId} className="p-4 bg-muted/30 rounded-lg border border-border">
+                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
+                        <MapPin className="h-3 w-3" />
+                        <span>{event.city}, {event.state}</span>
+                        {event.eventDate && (
+                          <>
+                            <span className="mx-1">•</span>
+                            <Calendar className="h-3 w-3" />
+                            <span>{format(new Date(event.eventDate), "MMM d, yyyy")}</span>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <p className="font-semibold text-lg font-mono text-gold-dark dark:text-gold">
+                          {event.promoCode}
+                        </p>
+                        <Badge variant="secondary" className="text-xs">
+                          {event.timesRedeemed}/{event.maxRedemptions} used
+                        </Badge>
+                      </div>
+                    </div>
+                    <Button 
+                      variant="outline"
+                      size="sm"
+                      onClick={() => copyToClipboard(event.promoCode!, `Promo code for ${event.city}`)}
+                      data-testid={`button-copy-promo-${event.eventId}`}
+                    >
+                      <Copy className="h-3 w-3 mr-1" />
+                      Copy
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-4 bg-muted/30 rounded-lg border border-border text-center">
+              <p className="text-muted-foreground">No promo codes assigned yet. Contact admin to get your event-specific promo codes.</p>
+            </div>
+          )}
         </div>
       </Card>
 

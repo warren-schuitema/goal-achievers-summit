@@ -837,3 +837,120 @@ export async function sendOnlineEventConfirmation(data: OnlineEventRegistrationD
     return false;
   }
 }
+
+// Promo code ticket confirmation (for free in-person event registrations)
+interface PromoTicketConfirmationData {
+  firstName: string;
+  lastName: string;
+  email: string;
+  eventName: string;
+  eventDate: string;
+  eventLocation: string;
+  eventVenue?: string;
+  quantity: number;
+  speakerName?: string;
+}
+
+export async function sendPromoTicketConfirmation(data: PromoTicketConfirmationData): Promise<boolean> {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.log("Email sending skipped - no API key configured");
+      return false;
+    }
+
+    const emailHtml = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+        <div style="background: linear-gradient(135deg, #D4AF37 0%, #B8860B 100%); padding: 30px; text-align: center;">
+          <h1 style="color: white; margin: 0; font-size: 24px;">Registration Confirmed!</h1>
+        </div>
+        
+        <div style="padding: 40px 30px;">
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            Hi ${data.firstName},
+          </p>
+          
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            Congratulations! Your free ticket registration has been confirmed. We're excited to see you at the event!
+          </p>
+          
+          <div style="background: #f8f9fa; padding: 25px; border-radius: 8px; margin: 25px 0; border-left: 4px solid #D4AF37;">
+            <h2 style="color: #333; margin: 0 0 15px 0; font-size: 18px;">${data.eventName}</h2>
+            <p style="color: #666; margin: 0 0 10px 0; font-size: 15px;">
+              <strong>Date:</strong> ${data.eventDate}
+            </p>
+            <p style="color: #666; margin: 0 0 10px 0; font-size: 15px;">
+              <strong>Location:</strong> ${data.eventLocation}
+            </p>
+            ${data.eventVenue ? `
+            <p style="color: #666; margin: 0 0 10px 0; font-size: 15px;">
+              <strong>Venue:</strong> ${data.eventVenue}
+            </p>
+            ` : ''}
+            <p style="color: #666; margin: 0; font-size: 15px;">
+              <strong>Tickets:</strong> ${data.quantity} ${data.quantity === 1 ? 'ticket' : 'tickets'}
+            </p>
+          </div>
+          
+          ${data.speakerName ? `
+          <div style="background: #e8f4ed; padding: 15px 20px; border-radius: 8px; margin: 25px 0;">
+            <p style="color: #2d7a4f; margin: 0; font-size: 14px;">
+              <strong>Special thanks to ${data.speakerName}</strong> for providing your complimentary ticket!
+            </p>
+          </div>
+          ` : ''}
+          
+          <div style="text-align: center; margin: 35px 0;">
+            <a href="https://goalachieverssummit.com/events" style="display: inline-block; background: #D4AF37; color: white; padding: 16px 45px; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">
+              View Event Details
+            </a>
+          </div>
+          
+          <div style="background: #fff9e6; padding: 20px; border-radius: 8px; margin: 25px 0;">
+            <p style="color: #8b6914; margin: 0; font-size: 14px; line-height: 1.5;">
+              <strong>What's Next:</strong> Mark your calendar and arrive early to check in. We recommend arriving at least 15 minutes before the event starts.
+            </p>
+          </div>
+          
+          <p style="font-size: 14px; color: #666; margin-top: 30px;">
+            If you have any questions, please contact us at 
+            <a href="mailto:info@goalachieverssummit.com" style="color: #D4AF37;">info@goalachieverssummit.com</a>.
+          </p>
+          
+          <p style="font-size: 16px; color: #333; margin-top: 30px;">
+            See you there!<br>
+            <strong>The Goal Achievers Summit Team</strong>
+          </p>
+        </div>
+        
+        <div style="background: #333; color: #999; padding: 20px; text-align: center; font-size: 12px;">
+          <p style="margin: 0;">Goal Achievers Summit 2026</p>
+          <p style="margin: 10px 0 0 0;">
+            <a href="https://goalachieverssummit.com" style="color: #D4AF37;">goalachieverssummit.com</a>
+          </p>
+          <p style="margin: 15px 0 0 0; font-size: 11px; color: #666;">
+            This is an automated email. Please do not reply directly to this message.
+          </p>
+        </div>
+      </div>
+    `;
+
+    const result = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: data.email,
+      subject: `Registration Confirmed: ${data.eventName}`,
+      html: emailHtml,
+    });
+
+    if (result.error) {
+      console.error(`[EMAIL ALERT] Failed to send promo ticket confirmation to ${data.email}:`, result.error);
+      return false;
+    }
+
+    console.log(`Promo ticket confirmation sent to ${data.email} (id: ${result.data?.id})`);
+    return true;
+  } catch (error) {
+    console.error("[EMAIL ALERT] Error sending promo ticket confirmation:", error);
+    return false;
+  }
+}

@@ -1819,7 +1819,7 @@ export async function registerRoutes(
     }
   });
 
-  // Get speaker approved events with allocations breakdown
+  // Get speaker approved events with allocations breakdown and promo codes
   app.get("/api/speaker/approved-events", requireRole("speaker"), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const speaker = await storage.getSpeakerByUserId(req.session?.userId!);
@@ -1829,9 +1829,11 @@ export async function registerRoutes(
 
       const allocations = await storage.getSpeakerAllocations(speaker.id);
       const events = await storage.getEvents();
+      const eventSpeakers = await storage.getEventSpeakersBySpeaker(speaker.id);
       
       const approvedEvents = allocations.map(alloc => {
         const event = events.find(e => e.id === alloc.eventId);
+        const eventSpeaker = eventSpeakers.find(es => es.eventId === alloc.eventId);
         return {
           eventId: alloc.eventId,
           eventName: event?.name || 'Unknown Event',
@@ -1842,6 +1844,9 @@ export async function registerRoutes(
           allocation: alloc.totalAllocation,
           usedAllocation: alloc.usedAllocation,
           remainingAllocation: alloc.totalAllocation - alloc.usedAllocation,
+          promoCode: eventSpeaker?.promoCode || null,
+          maxRedemptions: eventSpeaker?.maxRedemptions || 15,
+          timesRedeemed: eventSpeaker?.timesRedeemed || 0,
         };
       });
       
@@ -2895,6 +2900,32 @@ export async function registerRoutes(
       // Increment the global speaker code allocation
       await storage.incrementSpeakerCodeAllocation(speaker.id, eventTypeForAllocation as 'regional' | 'main');
 
+      // Get speaker user info for the confirmation email
+      const speakerUser = await storage.getUser(speaker.userId);
+      const speakerFullName = speakerUser ? `${speakerUser.firstName} ${speakerUser.lastName}`.trim() : 'Speaker';
+      
+      // Format event date for email
+      const eventDate = event.startDate ? new Date(event.startDate).toLocaleDateString('en-US', { 
+        weekday: 'long', 
+        year: 'numeric', 
+        month: 'long', 
+        day: 'numeric' 
+      }) : 'Date TBD';
+      
+      // Send confirmation email
+      const { sendPromoTicketConfirmation } = await import('./email');
+      await sendPromoTicketConfirmation({
+        firstName: buyerFirstName,
+        lastName: buyerLastName,
+        email: buyerEmail,
+        eventName: event.name,
+        eventDate,
+        eventLocation: `${event.city}, ${event.state}`,
+        eventVenue: event.venue || undefined,
+        quantity,
+        speakerName: speakerFullName,
+      });
+
       console.log(`Free ticket registered via promo code ${promoCode} for ${buyerEmail} on event ${event.slug}`);
 
       res.json({ 
@@ -2902,7 +2933,7 @@ export async function registerRoutes(
         message: "Free ticket registration successful!",
         purchaseId: purchase.id,
         eventName: event.name,
-        speakerName: (await storage.getUser(speaker.userId))?.firstName || 'Speaker'
+        speakerName: speakerUser?.firstName || 'Speaker'
       });
     } catch (error) {
       console.error("Error processing free registration:", error);
