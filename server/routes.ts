@@ -829,6 +829,50 @@ export async function registerRoutes(
     }
   });
 
+  // Admin: Send password reset email to any user
+  app.post("/api/admin/users/:id/send-password-reset", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      
+      const user = await storage.getUser(id);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Generate secure token
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour expiry
+
+      // Store token in database
+      await storage.createPasswordResetToken({
+        userId: user.id,
+        token,
+        expiresAt,
+      });
+
+      // Send email
+      const emailSent = await sendPasswordResetEmail({
+        email: user.email,
+        firstName: user.firstName,
+        resetToken: token,
+      });
+
+      if (!emailSent) {
+        console.error(`[ADMIN PASSWORD RESET] Failed to send email to ${user.email}`);
+        return res.status(500).json({ error: "Failed to send password reset email. Please check email configuration." });
+      }
+
+      console.log(`[ADMIN PASSWORD RESET] Email sent to ${user.email} by admin`);
+      res.json({ 
+        success: true, 
+        message: `Password reset email sent to ${user.email}` 
+      });
+    } catch (error) {
+      console.error("Error sending admin password reset:", error);
+      res.status(500).json({ error: "Failed to send password reset email" });
+    }
+  });
+
   // Get all potential leads
   app.get("/api/admin/potential-leads", requireRole("admin"), async (req: Request, res: Response) => {
     try {

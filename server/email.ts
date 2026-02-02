@@ -678,6 +678,17 @@ export async function sendPasswordResetEmail(data: PasswordResetData): Promise<b
             </a>
           </div>
           
+          <div style="background: #e8f4e8; padding: 20px; border-radius: 8px; margin: 25px 0; border-left: 4px solid #28a745;">
+            <p style="color: #155724; margin: 0 0 10px 0; font-size: 14px; font-weight: bold;">
+              Password Requirements:
+            </p>
+            <ul style="color: #155724; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.8;">
+              <li>Must be at least 6 characters long</li>
+              <li>Can include letters, numbers, and special characters</li>
+              <li>Make sure to enter it exactly the same in both password fields</li>
+            </ul>
+          </div>
+          
           <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 25px 0;">
             <p style="color: #666; margin: 0; font-size: 14px; line-height: 1.5;">
               <strong>Important:</strong> This link will expire in 1 hour for security reasons. If you didn't request this password reset, you can safely ignore this email - your password will remain unchanged.

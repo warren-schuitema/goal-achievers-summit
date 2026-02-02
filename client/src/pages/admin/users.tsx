@@ -44,8 +44,16 @@ import {
   Loader2,
   Globe,
   EyeOff,
-  UserSearch
+  UserSearch,
+  KeyRound,
+  MoreHorizontal
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -137,6 +145,30 @@ export default function AdminUsersPage() {
       toast({
         title: "Error",
         description: error.message || "Failed to create user",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const sendPasswordResetMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const response = await apiRequest("POST", `/api/admin/users/${userId}/send-password-reset`);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to send password reset email");
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Password Reset Email Sent",
+        description: data.message || "The user will receive an email with instructions to reset their password.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send password reset email",
         variant: "destructive",
       });
     },
@@ -404,12 +436,13 @@ export default function AdminUsersPage() {
               <TableHead>Role</TableHead>
               <TableHead>Site Status</TableHead>
               <TableHead>Joined</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredUsers.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                   <Users className="h-12 w-12 mx-auto mb-4" />
                   No users found matching your criteria.
                 </TableCell>
@@ -456,6 +489,25 @@ export default function AdminUsersPage() {
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {format(new Date(user.createdAt), "MMM d, yyyy")}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" data-testid={`button-actions-${user.id}`}>
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={() => sendPasswordResetMutation.mutate(user.id)}
+                          disabled={sendPasswordResetMutation.isPending}
+                          data-testid={`button-send-reset-${user.id}`}
+                        >
+                          <KeyRound className="h-4 w-4 mr-2" />
+                          Send Password Reset
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
                 </TableRow>
               ))
