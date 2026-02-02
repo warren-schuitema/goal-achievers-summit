@@ -1919,9 +1919,9 @@ export async function registerRoutes(
         return res.status(404).json({ error: "User not found" });
       }
       
-      // Get applications by email
+      // Get applications by email (case-insensitive)
       const allApplications = await storage.getApplications();
-      const myApplications = allApplications.filter(app => app.email === user.email);
+      const myApplications = allApplications.filter(app => app.email.toLowerCase() === user.email.toLowerCase());
       
       // Get all events for mapping
       const events = await storage.getEvents();

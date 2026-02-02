@@ -132,17 +132,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.email, email));
+    // Normalize email to lowercase for case-insensitive lookups
+    const normalizedEmail = email.toLowerCase().trim();
+    const [user] = await db.select().from(users).where(eq(users.email, normalizedEmail));
     return user || undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const [user] = await db.insert(users).values(insertUser).returning();
+    // Normalize email to lowercase when creating users
+    const normalizedUser = {
+      ...insertUser,
+      email: insertUser.email.toLowerCase().trim()
+    };
+    const [user] = await db.insert(users).values(normalizedUser).returning();
     return user;
   }
 
   async updateUser(id: string, data: Partial<InsertUser>): Promise<User | undefined> {
-    const [user] = await db.update(users).set(data).where(eq(users.id, id)).returning();
+    // Normalize email to lowercase if email is being updated
+    const normalizedData = data.email 
+      ? { ...data, email: data.email.toLowerCase().trim() }
+      : data;
+    const [user] = await db.update(users).set(normalizedData).where(eq(users.id, id)).returning();
     return user || undefined;
   }
 
@@ -422,7 +433,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createApplication(insertApplication: InsertApplication): Promise<Application> {
-    const [application] = await db.insert(applications).values(insertApplication).returning();
+    // Normalize email to lowercase when creating applications
+    const normalizedApplication = {
+      ...insertApplication,
+      email: insertApplication.email.toLowerCase().trim()
+    };
+    const [application] = await db.insert(applications).values(normalizedApplication).returning();
     return application;
   }
 
@@ -516,7 +532,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
-    const [purchase] = await db.insert(purchases).values(insertPurchase).returning();
+    // Normalize email to lowercase when creating purchases
+    const normalizedPurchase = {
+      ...insertPurchase,
+      buyerEmail: insertPurchase.buyerEmail.toLowerCase().trim()
+    };
+    const [purchase] = await db.insert(purchases).values(normalizedPurchase).returning();
     return purchase;
   }
 
@@ -584,7 +605,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createInvitationToken(insertToken: InsertInvitationToken): Promise<InvitationToken> {
-    const [token] = await db.insert(invitationTokens).values(insertToken).returning();
+    // Normalize email to lowercase when creating invitation tokens
+    const normalizedToken = {
+      ...insertToken,
+      email: insertToken.email.toLowerCase().trim()
+    };
+    const [token] = await db.insert(invitationTokens).values(normalizedToken).returning();
     return token;
   }
 
@@ -595,9 +621,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getInvitationTokenByEmail(email: string): Promise<InvitationToken | undefined> {
+    // Normalize email to lowercase for case-insensitive lookups
+    const normalizedEmail = email.toLowerCase().trim();
     const [invitation] = await db.select().from(invitationTokens)
       .where(and(
-        eq(invitationTokens.email, email),
+        eq(invitationTokens.email, normalizedEmail),
         eq(invitationTokens.isUsed, false)
       ))
       .orderBy(desc(invitationTokens.createdAt));
