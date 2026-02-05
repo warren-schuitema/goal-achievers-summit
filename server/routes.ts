@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { z } from "zod";
 import { 
   insertApplicationSchema, insertUserSchema, adminCreateUserSchema,
-  calculatePayoutTier, events2026, insertPartnerBrandingSchema
+  calculatePayoutTier, events2026, insertPartnerBrandingSchema, insertAgendaItemSchema
 } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
@@ -1020,10 +1020,17 @@ export async function registerRoutes(
     }
   });
 
-  // Update speaker (for toggling visibility)
+  // Update speaker (for toggling visibility and featured status)
   app.patch("/api/admin/speakers/:id", requireRole("admin"), async (req: Request, res: Response) => {
     try {
-      const speaker = await storage.updateSpeaker(req.params.id, req.body);
+      const updateData: Record<string, any> = {};
+      if (typeof req.body.isActive === "boolean") {
+        updateData.isActive = req.body.isActive;
+      }
+      if (typeof req.body.isFeatured === "boolean") {
+        updateData.isFeatured = req.body.isFeatured;
+      }
+      const speaker = await storage.updateSpeaker(req.params.id, updateData);
       if (!speaker) {
         return res.status(404).json({ error: "Speaker not found" });
       }
@@ -4109,6 +4116,174 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error confirming logo upload:", error);
       res.status(500).json({ error: "Failed to confirm logo upload" });
+    }
+  });
+
+  // Admin agenda CRUD endpoints
+  app.get("/api/admin/events/:eventId/agenda", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const items = await storage.getAgendaItemsByEvent(req.params.eventId);
+      res.json(items);
+    } catch (error) {
+      console.error("Error fetching agenda items:", error);
+      res.status(500).json({ error: "Failed to fetch agenda items" });
+    }
+  });
+
+  app.post("/api/admin/events/:eventId/agenda", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const parsed = insertAgendaItemSchema.parse({
+        ...req.body,
+        eventId: req.params.eventId,
+      });
+      const item = await storage.createAgendaItem(parsed);
+      res.json(item);
+    } catch (error) {
+      console.error("Error creating agenda item:", error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid agenda item data", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to create agenda item" });
+    }
+  });
+
+  app.patch("/api/admin/agenda/:id", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const item = await storage.updateAgendaItem(req.params.id, req.body);
+      if (!item) {
+        return res.status(404).json({ error: "Agenda item not found" });
+      }
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating agenda item:", error);
+      res.status(500).json({ error: "Failed to update agenda item" });
+    }
+  });
+
+  app.delete("/api/admin/agenda/:id", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      await storage.deleteAgendaItem(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting agenda item:", error);
+      res.status(500).json({ error: "Failed to delete agenda item" });
+    }
+  });
+
+  // Public featured speakers endpoint
+  app.get("/api/public/featured-speakers", async (req: Request, res: Response) => {
+    try {
+      const featuredSpeakers = await storage.getFeaturedSpeakers();
+      const allEventSpeakers = await storage.getEventSpeakers();
+      const allEvents = await storage.getPublishedEvents();
+      const eventMap = new Map(allEvents.map(e => [e.id, e]));
+
+      const result = featuredSpeakers.map(({ speaker, user }) => {
+        const speakerEventIds = allEventSpeakers
+          .filter(es => es.speakerId === speaker.id)
+          .map(es => es.eventId);
+        const cities = speakerEventIds
+          .map(eid => eventMap.get(eid))
+          .filter(Boolean)
+          .map(e => ({ id: e!.id, city: e!.city, state: e!.state, slug: e!.slug }));
+
+        return {
+          id: speaker.id,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          title: user.title,
+          company: user.company,
+          headshotUrl: user.headshotUrl,
+          presentationTitle: speaker.presentationTitle,
+          speakingTopics: speaker.speakingTopics,
+          socialLinks: speaker.socialLinks,
+          events: cities,
+        };
+      });
+
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching featured speakers:", error);
+      res.status(500).json({ error: "Failed to fetch featured speakers" });
+    }
+  });
+
+  // Public agenda for a published event
+  app.get("/api/public/events/:slug/agenda", async (req: Request, res: Response) => {
+    try {
+      const event = await storage.getEventBySlug(req.params.slug);
+      if (!event || !event.isPublished) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+      const items = await storage.getAgendaItemsByEvent(event.id);
+
+      const speakerIds = [...new Set(items.filter(i => i.speakerId).map(i => i.speakerId!))];
+      const speakerMap = new Map<string, { firstName: string; lastName: string; title: string | null }>();
+      for (const sid of speakerIds) {
+        const speaker = await storage.getSpeaker(sid);
+        if (speaker) {
+          const user = await storage.getUser(speaker.userId);
+          if (user) {
+            speakerMap.set(sid, { firstName: user.firstName, lastName: user.lastName, title: user.title });
+          }
+        }
+      }
+
+      const result = items.map(item => ({
+        ...item,
+        speaker: item.speakerId ? speakerMap.get(item.speakerId) || null : null,
+      }));
+
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching public agenda:", error);
+      res.status(500).json({ error: "Failed to fetch agenda" });
+    }
+  });
+
+  // Admin user profile editing
+  app.patch("/api/admin/users/:id/profile", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const { firstName, lastName, email, title, company, phone, bio, headshotUrl } = req.body;
+      const updateData: Record<string, any> = {};
+      if (firstName !== undefined) updateData.firstName = firstName;
+      if (lastName !== undefined) updateData.lastName = lastName;
+      if (email !== undefined) updateData.email = email;
+      if (title !== undefined) updateData.title = title;
+      if (company !== undefined) updateData.company = company;
+      if (phone !== undefined) updateData.phone = phone;
+      if (bio !== undefined) updateData.bio = bio;
+      if (headshotUrl !== undefined) updateData.headshotUrl = headshotUrl;
+
+      const user = await storage.updateUser(req.params.id, updateData);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      res.json(user);
+    } catch (error) {
+      console.error("Error updating user profile:", error);
+      res.status(500).json({ error: "Failed to update user profile" });
+    }
+  });
+
+  // Admin speaker profile editing
+  app.patch("/api/admin/speakers/:speakerId/profile", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const { presentationTitle, presentationDescription, speakingTopics, socialLinks } = req.body;
+      const updateData: Record<string, any> = {};
+      if (presentationTitle !== undefined) updateData.presentationTitle = presentationTitle;
+      if (presentationDescription !== undefined) updateData.presentationDescription = presentationDescription;
+      if (speakingTopics !== undefined) updateData.speakingTopics = speakingTopics;
+      if (socialLinks !== undefined) updateData.socialLinks = socialLinks;
+
+      const speaker = await storage.updateSpeaker(req.params.speakerId, updateData);
+      if (!speaker) {
+        return res.status(404).json({ error: "Speaker not found" });
+      }
+      res.json(speaker);
+    } catch (error) {
+      console.error("Error updating speaker profile:", error);
+      res.status(500).json({ error: "Failed to update speaker profile" });
     }
   });
 

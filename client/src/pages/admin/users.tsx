@@ -30,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { 
   Search, 
   Users,
@@ -46,7 +47,8 @@ import {
   EyeOff,
   UserSearch,
   KeyRound,
-  MoreHorizontal
+  MoreHorizontal,
+  Pencil
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -96,6 +98,16 @@ export default function AdminUsersPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<UserData | null>(null);
+  const [editFormData, setEditFormData] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    company: "",
+    title: "",
+    bio: "",
+  });
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -169,6 +181,33 @@ export default function AdminUsersPage() {
       toast({
         title: "Error",
         description: error.message || "Failed to send password reset email",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateUserProfileMutation = useMutation({
+    mutationFn: async () => {
+      if (!editingUser) throw new Error("No user selected");
+      const response = await apiRequest("PATCH", `/api/admin/users/${editingUser.id}/profile`, editFormData);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to update user profile");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Profile Updated",
+        description: `${editFormData.firstName} ${editFormData.lastName}'s profile has been updated.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      setEditingUser(null);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update user profile",
         variant: "destructive",
       });
     },
@@ -499,6 +538,24 @@ export default function AdminUsersPage() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem
+                          onClick={() => {
+                            setEditingUser(user);
+                            setEditFormData({
+                              firstName: user.firstName,
+                              lastName: user.lastName,
+                              email: user.email,
+                              phone: user.phone || "",
+                              company: user.company || "",
+                              title: user.title || "",
+                              bio: "",
+                            });
+                          }}
+                          data-testid={`button-edit-profile-${user.id}`}
+                        >
+                          <Pencil className="h-4 w-4 mr-2" />
+                          Edit Profile
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
                           onClick={() => sendPasswordResetMutation.mutate(user.id)}
                           disabled={sendPasswordResetMutation.isPending}
                           data-testid={`button-send-reset-${user.id}`}
@@ -515,6 +572,114 @@ export default function AdminUsersPage() {
           </TableBody>
         </Table>
       </Card>
+
+      <Dialog open={editingUser !== null} onOpenChange={(open) => { if (!open) setEditingUser(null); }}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Edit User Profile</DialogTitle>
+            <DialogDescription>
+              Update profile information for {editingUser?.firstName} {editingUser?.lastName}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-firstName">First Name</Label>
+                <Input
+                  id="edit-firstName"
+                  value={editFormData.firstName}
+                  onChange={(e) => setEditFormData({ ...editFormData, firstName: e.target.value })}
+                  data-testid="input-edit-firstname"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-lastName">Last Name</Label>
+                <Input
+                  id="edit-lastName"
+                  value={editFormData.lastName}
+                  onChange={(e) => setEditFormData({ ...editFormData, lastName: e.target.value })}
+                  data-testid="input-edit-lastname"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-email">Email</Label>
+              <Input
+                id="edit-email"
+                type="email"
+                value={editFormData.email}
+                onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                data-testid="input-edit-email"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-title">Title</Label>
+                <Input
+                  id="edit-title"
+                  value={editFormData.title}
+                  onChange={(e) => setEditFormData({ ...editFormData, title: e.target.value })}
+                  data-testid="input-edit-title"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-company">Company</Label>
+                <Input
+                  id="edit-company"
+                  value={editFormData.company}
+                  onChange={(e) => setEditFormData({ ...editFormData, company: e.target.value })}
+                  data-testid="input-edit-company"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-phone">Phone</Label>
+              <Input
+                id="edit-phone"
+                type="tel"
+                value={editFormData.phone}
+                onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                data-testid="input-edit-phone"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-bio">Bio</Label>
+              <Textarea
+                id="edit-bio"
+                value={editFormData.bio}
+                onChange={(e) => setEditFormData({ ...editFormData, bio: e.target.value })}
+                placeholder="Brief biography..."
+                rows={4}
+                data-testid="input-edit-bio"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditingUser(null)}
+              data-testid="button-cancel-edit"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => updateUserProfileMutation.mutate()}
+              disabled={updateUserProfileMutation.isPending}
+              data-testid="button-save-edit"
+            >
+              {updateUserProfileMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Changes"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

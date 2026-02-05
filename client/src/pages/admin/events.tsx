@@ -45,7 +45,10 @@ import {
   X,
   Save,
   ExternalLink,
-  Clock
+  Clock,
+  Trash2,
+  Coffee,
+  ListOrdered
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -101,6 +104,19 @@ interface EventSpeakerAssignment {
   speakerId: string;
 }
 
+interface AgendaItem {
+  id: string;
+  eventId: string;
+  title: string;
+  description: string | null;
+  startTime: string;
+  endTime: string;
+  speakerId: string | null;
+  speakerName: string | null;
+  sortOrder: number;
+  isBreak: boolean;
+}
+
 export default function AdminEventsPage() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState("");
@@ -138,6 +154,17 @@ export default function AdminEventsPage() {
     isPublished: false,
   });
   const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>("");
+  const [showAgendaForm, setShowAgendaForm] = useState(false);
+  const [editingAgendaItem, setEditingAgendaItem] = useState<AgendaItem | null>(null);
+  const [agendaForm, setAgendaForm] = useState({
+    title: "",
+    description: "",
+    startTime: "",
+    endTime: "",
+    speakerId: "",
+    sortOrder: "0",
+    isBreak: false,
+  });
 
   const { data: events, isLoading } = useQuery<EventWithDetails[]>({
     queryKey: ['/api/admin/events-with-details'],
@@ -243,6 +270,114 @@ export default function AdminEventsPage() {
       });
     },
   });
+
+  const { data: agendaItems, isLoading: agendaLoading } = useQuery<AgendaItem[]>({
+    queryKey: ['/api/admin/events', selectedEvent?.id, 'agenda'],
+    enabled: !!selectedEvent?.id && showEditDialog && editTab === "agenda",
+  });
+
+  const createAgendaMutation = useMutation({
+    mutationFn: async ({ eventId, data }: { eventId: string; data: Record<string, unknown> }) => {
+      const res = await apiRequest('POST', `/api/admin/events/${eventId}/agenda`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/events', selectedEvent?.id, 'agenda'] });
+      setShowAgendaForm(false);
+      setEditingAgendaItem(null);
+      resetAgendaForm();
+      toast({ title: "Agenda Item Created", description: "The agenda item has been added." });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const updateAgendaMutation = useMutation({
+    mutationFn: async ({ itemId, data }: { itemId: string; data: Record<string, unknown> }) => {
+      const res = await apiRequest('PATCH', `/api/admin/agenda/${itemId}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/events', selectedEvent?.id, 'agenda'] });
+      setShowAgendaForm(false);
+      setEditingAgendaItem(null);
+      resetAgendaForm();
+      toast({ title: "Agenda Item Updated", description: "The agenda item has been updated." });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const deleteAgendaMutation = useMutation({
+    mutationFn: async (itemId: string) => {
+      const res = await apiRequest('DELETE', `/api/admin/agenda/${itemId}`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/events', selectedEvent?.id, 'agenda'] });
+      toast({ title: "Agenda Item Deleted", description: "The agenda item has been removed." });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const resetAgendaForm = () => {
+    setAgendaForm({
+      title: "",
+      description: "",
+      startTime: "",
+      endTime: "",
+      speakerId: "",
+      sortOrder: "0",
+      isBreak: false,
+    });
+  };
+
+  const openAgendaEditForm = (item: AgendaItem) => {
+    setEditingAgendaItem(item);
+    setAgendaForm({
+      title: item.title,
+      description: item.description || "",
+      startTime: item.startTime,
+      endTime: item.endTime,
+      speakerId: item.speakerId || "",
+      sortOrder: String(item.sortOrder),
+      isBreak: item.isBreak,
+    });
+    setShowAgendaForm(true);
+  };
+
+  const handleAgendaSubmit = () => {
+    if (!agendaForm.title || !agendaForm.startTime || !agendaForm.endTime) {
+      toast({
+        title: "Missing Required Fields",
+        description: "Please fill in title, start time, and end time.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const payload = {
+      title: agendaForm.title,
+      description: agendaForm.description || null,
+      startTime: agendaForm.startTime,
+      endTime: agendaForm.endTime,
+      speakerId: agendaForm.speakerId || null,
+      sortOrder: parseInt(agendaForm.sortOrder) || 0,
+      isBreak: agendaForm.isBreak,
+    };
+    if (editingAgendaItem) {
+      updateAgendaMutation.mutate({ itemId: editingAgendaItem.id, data: payload });
+    } else if (selectedEvent) {
+      createAgendaMutation.mutate({ eventId: selectedEvent.id, data: payload });
+    }
+  };
+
+  const sortedAgendaItems = agendaItems
+    ? [...agendaItems].sort((a, b) => a.sortOrder - b.sortOrder || a.startTime.localeCompare(b.startTime))
+    : [];
 
   const createEventMutation = useMutation({
     mutationFn: async (data: typeof createForm) => {
@@ -591,9 +726,10 @@ export default function AdminEventsPage() {
           </DialogHeader>
 
           <Tabs value={editTab} onValueChange={setEditTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="details">Event Details</TabsTrigger>
-              <TabsTrigger value="speakers">Speakers</TabsTrigger>
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="details" data-testid="tab-edit-details">Event Details</TabsTrigger>
+              <TabsTrigger value="speakers" data-testid="tab-edit-speakers">Speakers</TabsTrigger>
+              <TabsTrigger value="agenda" data-testid="tab-edit-agenda">Agenda</TabsTrigger>
             </TabsList>
 
             <TabsContent value="details" className="space-y-6 mt-4">
@@ -819,6 +955,264 @@ export default function AdminEventsPage() {
                   )}
                 </div>
               </div>
+
+              <div className="flex justify-end pt-4">
+                <Button variant="outline" onClick={() => setShowEditDialog(false)}>
+                  Done
+                </Button>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="agenda" className="space-y-6 mt-4">
+              {showAgendaForm ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-semibold" data-testid="text-agenda-form-title">
+                      {editingAgendaItem ? "Edit Agenda Item" : "Add Agenda Item"}
+                    </h4>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        setShowAgendaForm(false);
+                        setEditingAgendaItem(null);
+                        resetAgendaForm();
+                      }}
+                      data-testid="button-cancel-agenda-form"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="agenda-title">Title *</Label>
+                      <Input
+                        id="agenda-title"
+                        placeholder="Session title"
+                        value={agendaForm.title}
+                        onChange={(e) => setAgendaForm({ ...agendaForm, title: e.target.value })}
+                        data-testid="input-agenda-title"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="agenda-sort-order">Sort Order</Label>
+                      <Input
+                        id="agenda-sort-order"
+                        type="number"
+                        value={agendaForm.sortOrder}
+                        onChange={(e) => setAgendaForm({ ...agendaForm, sortOrder: e.target.value })}
+                        data-testid="input-agenda-sort-order"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="agenda-description">Description</Label>
+                    <Textarea
+                      id="agenda-description"
+                      placeholder="Optional description..."
+                      value={agendaForm.description}
+                      onChange={(e) => setAgendaForm({ ...agendaForm, description: e.target.value })}
+                      rows={2}
+                      data-testid="input-agenda-description"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="agenda-start-time">Start Time *</Label>
+                      <Input
+                        id="agenda-start-time"
+                        type="time"
+                        value={agendaForm.startTime}
+                        onChange={(e) => setAgendaForm({ ...agendaForm, startTime: e.target.value })}
+                        data-testid="input-agenda-start-time"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="agenda-end-time">End Time *</Label>
+                      <Input
+                        id="agenda-end-time"
+                        type="time"
+                        value={agendaForm.endTime}
+                        onChange={(e) => setAgendaForm({ ...agendaForm, endTime: e.target.value })}
+                        data-testid="input-agenda-end-time"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="agenda-speaker">Speaker (optional)</Label>
+                    <Select
+                      value={agendaForm.speakerId}
+                      onValueChange={(value) => setAgendaForm({ ...agendaForm, speakerId: value === "none" ? "" : value })}
+                    >
+                      <SelectTrigger data-testid="select-agenda-speaker">
+                        <SelectValue placeholder="No speaker assigned" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No speaker</SelectItem>
+                        {eventSpeakers?.map((speaker) => (
+                          <SelectItem key={speaker.speakerId} value={speaker.speakerId}>
+                            {speaker.name}
+                            {speaker.company && ` - ${speaker.company}`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      id="agenda-is-break"
+                      checked={agendaForm.isBreak}
+                      onCheckedChange={(checked) => setAgendaForm({ ...agendaForm, isBreak: checked })}
+                      data-testid="switch-agenda-is-break"
+                    />
+                    <Label htmlFor="agenda-is-break">This is a break (lunch, networking, etc.)</Label>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setShowAgendaForm(false);
+                        setEditingAgendaItem(null);
+                        resetAgendaForm();
+                      }}
+                      data-testid="button-agenda-form-cancel"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={handleAgendaSubmit}
+                      disabled={createAgendaMutation.isPending || updateAgendaMutation.isPending}
+                      data-testid="button-agenda-form-submit"
+                    >
+                      {(createAgendaMutation.isPending || updateAgendaMutation.isPending) ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Saving...
+                        </>
+                      ) : (
+                        <>
+                          <Save className="h-4 w-4 mr-2" />
+                          {editingAgendaItem ? "Update Item" : "Add Item"}
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-medium text-muted-foreground">
+                      Agenda Items ({sortedAgendaItems.length})
+                    </h4>
+                    <Button
+                      onClick={() => {
+                        resetAgendaForm();
+                        setEditingAgendaItem(null);
+                        setAgendaForm(prev => ({
+                          ...prev,
+                          sortOrder: String(sortedAgendaItems.length),
+                        }));
+                        setShowAgendaForm(true);
+                      }}
+                      data-testid="button-add-agenda-item"
+                    >
+                      <Plus className="h-4 w-4 mr-2" />
+                      Add Agenda Item
+                    </Button>
+                  </div>
+
+                  {agendaLoading ? (
+                    <div className="space-y-3">
+                      {[1, 2, 3].map((i) => (
+                        <Skeleton key={i} className="h-16 w-full" />
+                      ))}
+                    </div>
+                  ) : sortedAgendaItems.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground bg-muted/30 rounded-lg">
+                      <ListOrdered className="h-12 w-12 mx-auto mb-4" />
+                      <p data-testid="text-no-agenda-items">No agenda items for this event yet.</p>
+                      <p className="text-sm">Click "Add Agenda Item" to create the schedule.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {sortedAgendaItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`flex items-start justify-between gap-3 p-3 rounded-lg ${
+                            item.isBreak
+                              ? "bg-amber-500/10 border border-amber-500/20"
+                              : "bg-muted/50"
+                          }`}
+                          data-testid={`agenda-item-${item.id}`}
+                        >
+                          <div className="flex items-start gap-3 flex-1 min-w-0">
+                            <div className="flex flex-col items-center text-xs text-muted-foreground pt-0.5">
+                              <span data-testid={`agenda-start-time-${item.id}`}>{item.startTime}</span>
+                              <span>-</span>
+                              <span data-testid={`agenda-end-time-${item.id}`}>{item.endTime}</span>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                {item.isBreak && (
+                                  <Coffee className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                                )}
+                                <p className="font-medium truncate" data-testid={`agenda-title-${item.id}`}>
+                                  {item.title}
+                                </p>
+                                {item.isBreak && (
+                                  <Badge variant="outline" className="text-amber-600 dark:text-amber-400 border-amber-500/30">
+                                    Break
+                                  </Badge>
+                                )}
+                              </div>
+                              {item.description && (
+                                <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                                  {item.description}
+                                </p>
+                              )}
+                              {item.speakerName && (
+                                <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1">
+                                  <Mic className="h-3 w-3" />
+                                  {item.speakerName}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => openAgendaEditForm(item)}
+                              data-testid={`button-edit-agenda-${item.id}`}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => deleteAgendaMutation.mutate(item.id)}
+                              disabled={deleteAgendaMutation.isPending}
+                              data-testid={`button-delete-agenda-${item.id}`}
+                            >
+                              {deleteAgendaMutation.isPending ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-4 w-4 text-muted-foreground" />
+                              )}
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex justify-end pt-4">
                 <Button variant="outline" onClick={() => setShowEditDialog(false)}>

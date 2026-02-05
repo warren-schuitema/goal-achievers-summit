@@ -1,7 +1,7 @@
 import {
   users, events, speakers, eventSpeakers, speakerAllocations, speakerCodeAllocations, purchases,
   purchaseAttributions, applications, applicationEventAssignments, assets, updates, auditLogs, invitationTokens,
-  passwordResetTokens, partnerBranding,
+  passwordResetTokens, partnerBranding, agendaItems,
   type User, type InsertUser, type Event, type InsertEvent,
   type Speaker, type InsertSpeaker, type Application, type InsertApplication,
   type Purchase, type InsertPurchase, type Asset, type InsertAsset,
@@ -12,7 +12,8 @@ import {
   type InvitationToken, type InsertInvitationToken,
   type PasswordResetToken, type InsertPasswordResetToken,
   type ApplicationEventAssignment, type InsertApplicationEventAssignment,
-  type PartnerBranding, type InsertPartnerBranding
+  type PartnerBranding, type InsertPartnerBranding,
+  type AgendaItem, type InsertAgendaItem
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -123,6 +124,14 @@ export interface IStorage {
   getApprovedPartnerBrandings(): Promise<(PartnerBranding & { user: { id: string; firstName: string; lastName: string; company: string | null; role: string } })[]>;
   getAllPartnerBrandings(): Promise<(PartnerBranding & { user: { id: string; firstName: string; lastName: string; company: string | null; role: string } })[]>;
   getPartnerUsers(): Promise<User[]>;
+  
+  getAgendaItemsByEvent(eventId: string): Promise<AgendaItem[]>;
+  getAgendaItem(id: string): Promise<AgendaItem | undefined>;
+  createAgendaItem(item: InsertAgendaItem): Promise<AgendaItem>;
+  updateAgendaItem(id: string, data: Partial<InsertAgendaItem>): Promise<AgendaItem | undefined>;
+  deleteAgendaItem(id: string): Promise<void>;
+  
+  getFeaturedSpeakers(): Promise<{ speaker: Speaker; user: { id: string; firstName: string; lastName: string; title: string | null; company: string | null; headshotUrl: string | null } }[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -840,6 +849,48 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(users).where(
       sql`${users.role} IN ('partner', 'exhibitor', 'vendor')`
     );
+  }
+
+  async getAgendaItemsByEvent(eventId: string): Promise<AgendaItem[]> {
+    return db.select().from(agendaItems).where(eq(agendaItems.eventId, eventId)).orderBy(agendaItems.sortOrder);
+  }
+
+  async getAgendaItem(id: string): Promise<AgendaItem | undefined> {
+    const [item] = await db.select().from(agendaItems).where(eq(agendaItems.id, id));
+    return item || undefined;
+  }
+
+  async createAgendaItem(item: InsertAgendaItem): Promise<AgendaItem> {
+    const [created] = await db.insert(agendaItems).values(item).returning();
+    return created;
+  }
+
+  async updateAgendaItem(id: string, data: Partial<InsertAgendaItem>): Promise<AgendaItem | undefined> {
+    const [updated] = await db.update(agendaItems).set(data).where(eq(agendaItems.id, id)).returning();
+    return updated || undefined;
+  }
+
+  async deleteAgendaItem(id: string): Promise<void> {
+    await db.delete(agendaItems).where(eq(agendaItems.id, id));
+  }
+
+  async getFeaturedSpeakers(): Promise<{ speaker: Speaker; user: { id: string; firstName: string; lastName: string; title: string | null; company: string | null; headshotUrl: string | null } }[]> {
+    const results = await db.select({
+      speaker: speakers,
+      user: {
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        title: users.title,
+        company: users.company,
+        headshotUrl: users.headshotUrl,
+      },
+    })
+    .from(speakers)
+    .innerJoin(users, eq(speakers.userId, users.id))
+    .where(and(eq(speakers.isFeatured, true), eq(speakers.isActive, true)));
+    
+    return results;
   }
 }
 

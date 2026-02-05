@@ -1,5 +1,6 @@
 import { Link } from "wouter";
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Target, Users, Lightbulb, Award, Mic, Calendar, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MainLayout } from "@/components/layout/main-layout";
@@ -8,6 +9,8 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { FeatureCard } from "@/components/ui/feature-card";
 import { TestimonialCard } from "@/components/ui/testimonial-card";
 import { SpeakerCard } from "@/components/ui/speaker-card";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { EventPartnersSection } from "@/components/event-partners-section";
 import { events2026 } from "@/lib/constants";
 import heroImage1 from "@assets/generated_images/conference_sunrise_collaboration.png";
@@ -67,7 +70,16 @@ const testimonials = [
   },
 ];
 
-const featuredSpeakers = [
+interface FeaturedSpeaker {
+  id: string;
+  name: string;
+  title: string;
+  company: string;
+  imageUrl: string;
+  eventCities: string[];
+}
+
+const placeholderSpeakers = [
   { id: "1", name: "Featured Speaker", title: "Leadership Expert", company: "Coming Soon" },
   { id: "2", name: "Featured Speaker", title: "Business Strategist", company: "Coming Soon" },
   { id: "3", name: "Featured Speaker", title: "Mindset Coach", company: "Coming Soon" },
@@ -76,6 +88,12 @@ const featuredSpeakers = [
 
 export default function HomePage() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+
+  const { data: featuredSpeakersData } = useQuery<FeaturedSpeaker[]>({
+    queryKey: ['/api/public/featured-speakers'],
+  });
+
+  const hasFeaturedSpeakers = featuredSpeakersData && featuredSpeakersData.length > 0;
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -185,21 +203,65 @@ export default function HomePage() {
             className="mb-12"
           />
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center justify-center z-10">
-              <div className="bg-gold-dark/95 text-white px-8 py-4 rounded-lg shadow-lg">
-                <p className="text-lg font-semibold text-center">Coming Soon</p>
-                <p className="text-sm text-white/80 text-center">2026 Speaker Lineup Being Finalized</p>
+          {hasFeaturedSpeakers ? (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+              {featuredSpeakersData.map((speaker) => {
+                const initials = speaker.name
+                  .split(" ")
+                  .map((n) => n[0])
+                  .join("")
+                  .toUpperCase()
+                  .slice(0, 2);
+                return (
+                  <div
+                    key={speaker.id}
+                    className="group flex flex-col items-center text-center space-y-4 p-4"
+                    data-testid={`card-featured-speaker-${speaker.id}`}
+                  >
+                    <Avatar className="h-32 w-32 ring-4 ring-background shadow-lg group-hover:ring-gold/20 transition-all">
+                      <AvatarImage src={speaker.imageUrl} alt={speaker.name} />
+                      <AvatarFallback className="text-2xl font-semibold bg-muted">
+                        {initials}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="space-y-1">
+                      <h3 className="font-semibold text-lg">{speaker.name}</h3>
+                      <p className="text-sm text-muted-foreground">{speaker.title}</p>
+                      {speaker.company && (
+                        <p className="text-xs text-muted-foreground/70">{speaker.company}</p>
+                      )}
+                    </div>
+                    {speaker.eventCities.length > 0 && (
+                      <div className="flex flex-wrap justify-center gap-1">
+                        {speaker.eventCities.map((city) => (
+                          <Badge key={city} variant="secondary" className="text-xs">
+                            <MapPin className="h-3 w-3 mr-1" />
+                            {city}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center justify-center z-10">
+                <div className="bg-gold-dark/95 text-white px-8 py-4 rounded-lg shadow-lg">
+                  <p className="text-lg font-semibold text-center">Coming Soon</p>
+                  <p className="text-sm text-white/80 text-center">2026 Speaker Lineup Being Finalized</p>
+                </div>
+              </div>
+              <div className="opacity-40 pointer-events-none">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                  {placeholderSpeakers.map((speaker) => (
+                    <SpeakerCard key={speaker.id} {...speaker} />
+                  ))}
+                </div>
               </div>
             </div>
-            <div className="opacity-40 pointer-events-none">
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-                {featuredSpeakers.map((speaker) => (
-                  <SpeakerCard key={speaker.id} {...speaker} />
-                ))}
-              </div>
-            </div>
-          </div>
+          )}
 
           <div className="text-center mt-12">
             <Link href="/speakers">

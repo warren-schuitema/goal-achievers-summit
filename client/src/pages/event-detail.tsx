@@ -1,6 +1,6 @@
 import { useRoute, Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, MapPin, Users, Clock, Hotel, ArrowLeft, Building2, Handshake, Store } from "lucide-react";
+import { Calendar, MapPin, Users, Clock, Hotel, ArrowLeft, Building2, Handshake, Store, Coffee, Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -70,6 +70,21 @@ function formatTimeForDisplay(time: string | null | undefined): string | null {
   const period = hours >= 12 ? 'PM' : 'AM';
   const displayHour = hours === 0 ? 12 : hours > 12 ? hours - 12 : hours;
   return `${displayHour}:${minutes.toString().padStart(2, '0')} ${period}`;
+}
+
+interface AgendaItemData {
+  id: string;
+  eventId: string;
+  title: string;
+  description: string | null;
+  startTime: string;
+  endTime: string;
+  speakerId: string | null;
+  speakerName: string | null;
+  speakerTitle: string | null;
+  sortOrder: number;
+  isBreak: boolean;
+  createdAt: string;
 }
 
 interface ParticipantData {
@@ -226,6 +241,11 @@ export default function EventDetailPage() {
     enabled: !!event?.id,
   });
 
+  const { data: agendaItems } = useQuery<AgendaItemData[]>({
+    queryKey: ['/api/public/events', params?.slug, 'agenda'],
+    enabled: !!params?.slug,
+  });
+
   if (eventLoading) {
     return (
       <MainLayout>
@@ -353,6 +373,7 @@ export default function EventDetailPage() {
 
   const currentPricingTier = getCurrentTierData();
 
+  const hasAgendaItems = agendaItems && agendaItems.length > 0;
   const hasSpeakers = participants?.speakers && participants.speakers.length > 0;
   const hasSponsors = participants && (
     (participants.exhibitors?.length > 0) || 
@@ -493,37 +514,117 @@ export default function EventDetailPage() {
         </div>
       </section>
 
-      <section className="py-16 md:py-24 bg-muted/30">
-        <div className="max-w-4xl mx-auto px-6 md:px-8">
-          <SectionHeader
-            title="Event Agenda"
-            subtitle="A transformational day designed to move you from vision to victory."
-            centered
-            className="mb-12"
-          />
+      {hasAgendaItems ? (
+        <section className="py-16 md:py-24 bg-muted/30" data-testid="section-event-agenda">
+          <div className="max-w-4xl mx-auto px-6 md:px-8">
+            <SectionHeader
+              title="Event Schedule"
+              subtitle="A transformational day designed to move you from vision to victory."
+              centered
+              className="mb-12"
+            />
 
-          <div className="space-y-4">
-            <div className="text-center mb-8">
-              <Badge variant="secondary" className="text-sm">
-                <Clock className="h-4 w-4 mr-2" />
-                9:00 AM - 4:00 PM
-              </Badge>
-            </div>
+            <Card className="p-6 md:p-8" data-testid="card-agenda">
+              <div className="space-y-0">
+                {agendaItems.map((item, index) => {
+                  const startFormatted = formatTimeForDisplay(item.startTime);
+                  const endFormatted = formatTimeForDisplay(item.endTime);
+                  const timeRange = startFormatted && endFormatted
+                    ? `${startFormatted} - ${endFormatted}`
+                    : startFormatted || '';
 
-            <div className="space-y-3">
-              {agendaSessions.map((session) => (
-                <AgendaItem
-                  key={session.time}
-                  time={session.time}
-                  title={session.title}
-                  speaker={session.speaker}
-                  description={session.description}
-                />
-              ))}
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex gap-4 md:gap-6 py-4 ${index !== agendaItems.length - 1 ? 'border-b' : ''} ${item.isBreak ? 'bg-muted/40 -mx-6 md:-mx-8 px-6 md:px-8 rounded-md' : ''}`}
+                      data-testid={`agenda-item-${item.id}`}
+                    >
+                      <div className="flex-shrink-0 w-10 flex flex-col items-center pt-1">
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center ${item.isBreak ? 'bg-muted' : 'bg-gold/10'}`}>
+                          {item.isBreak ? (
+                            <Coffee className="h-4 w-4 text-muted-foreground" />
+                          ) : item.speakerName ? (
+                            <Mic className="h-4 w-4 text-gold-dark dark:text-gold" />
+                          ) : (
+                            <Clock className="h-4 w-4 text-gold-dark dark:text-gold" />
+                          )}
+                        </div>
+                        {index !== agendaItems.length - 1 && (
+                          <div className="w-px flex-1 bg-border mt-2" />
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className="text-sm font-medium text-muted-foreground" data-testid={`agenda-time-${item.id}`}>
+                            {timeRange}
+                          </span>
+                          {item.isBreak && (
+                            <Badge variant="secondary" className="text-xs">Break</Badge>
+                          )}
+                        </div>
+                        <h4 className={`font-semibold ${item.isBreak ? 'text-muted-foreground' : ''}`} data-testid={`agenda-title-${item.id}`}>
+                          {item.title}
+                        </h4>
+                        {item.description && (
+                          <p className="text-sm text-muted-foreground mt-1" data-testid={`agenda-description-${item.id}`}>
+                            {item.description}
+                          </p>
+                        )}
+                        {item.speakerName && (
+                          <div className="flex items-center gap-2 mt-2" data-testid={`agenda-speaker-${item.id}`}>
+                            <Avatar className="h-6 w-6">
+                              <AvatarFallback className="text-xs bg-gold/10 text-gold-dark">
+                                {item.speakerName.split(' ').map(n => n[0]).join('').toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="text-sm font-medium">{item.speakerName}</span>
+                            {item.speakerTitle && (
+                              <span className="text-sm text-muted-foreground">· {item.speakerTitle}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          </div>
+        </section>
+      ) : (
+        <section className="py-16 md:py-24 bg-muted/30">
+          <div className="max-w-4xl mx-auto px-6 md:px-8">
+            <SectionHeader
+              title="Event Agenda"
+              subtitle="A transformational day designed to move you from vision to victory."
+              centered
+              className="mb-12"
+            />
+
+            <div className="space-y-4">
+              <div className="text-center mb-8">
+                <Badge variant="secondary" className="text-sm">
+                  <Clock className="h-4 w-4 mr-2" />
+                  9:00 AM - 4:00 PM
+                </Badge>
+              </div>
+
+              <div className="space-y-3">
+                {agendaSessions.map((session) => (
+                  <AgendaItem
+                    key={session.time}
+                    time={session.time}
+                    title={session.title}
+                    speaker={session.speaker}
+                    description={session.description}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {hasSpeakers && (
         <section className="py-16 md:py-24">

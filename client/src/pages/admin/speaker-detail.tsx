@@ -57,7 +57,8 @@ import {
   Plus,
   X,
   MapPin,
-  Loader2
+  Loader2,
+  Pencil
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -71,6 +72,7 @@ interface SpeakerDetail {
   presentationTitle: string | null;
   presentationDescription: string | null;
   speakingTopics: string | null;
+  socialLinks: string | null;
   isActive: boolean;
   createdAt: string;
   user: {
@@ -138,6 +140,22 @@ export default function SpeakerDetailPage() {
   const [eventDialogOpen, setEventDialogOpen] = useState(false);
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [enablePromoCode, setEnablePromoCode] = useState(true);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [editProfileData, setEditProfileData] = useState({
+    firstName: "",
+    lastName: "",
+    title: "",
+    company: "",
+    phone: "",
+    bio: "",
+    presentationTitle: "",
+    speakingTopics: "",
+    website: "",
+    linkedIn: "",
+    twitter: "",
+    facebook: "",
+    instagram: "",
+  });
 
   const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
     queryKey: ['/api/auth/me'],
@@ -255,6 +273,97 @@ export default function SpeakerDetailPage() {
     },
   });
 
+  const updateUserProfileMutation = useMutation({
+    mutationFn: async (data: Record<string, string>) => {
+      if (!speaker?.userId) throw new Error("No user ID");
+      const response = await apiRequest("PATCH", `/api/admin/users/${speaker.userId}/profile`, data);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to update user profile");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers', params?.id] });
+    },
+  });
+
+  const updateSpeakerProfileMutation = useMutation({
+    mutationFn: async (data: Record<string, any>) => {
+      if (!speaker?.id) throw new Error("No speaker ID");
+      const response = await apiRequest("PATCH", `/api/admin/speakers/${speaker.id}/profile`, data);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to update speaker profile");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers', params?.id] });
+    },
+  });
+
+  const handleSaveProfile = async () => {
+    try {
+      await updateUserProfileMutation.mutateAsync({
+        firstName: editProfileData.firstName,
+        lastName: editProfileData.lastName,
+        title: editProfileData.title,
+        company: editProfileData.company,
+        phone: editProfileData.phone,
+        bio: editProfileData.bio,
+      });
+      await updateSpeakerProfileMutation.mutateAsync({
+        presentationTitle: editProfileData.presentationTitle,
+        speakingTopics: editProfileData.speakingTopics,
+        socialLinks: JSON.stringify({
+          website: editProfileData.website,
+          linkedIn: editProfileData.linkedIn,
+          twitter: editProfileData.twitter,
+          facebook: editProfileData.facebook,
+          instagram: editProfileData.instagram,
+        }),
+      });
+      toast({
+        title: "Profile Updated",
+        description: "Speaker profile has been updated successfully.",
+      });
+      setIsEditingProfile(false);
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update profile",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const openEditProfileDialog = () => {
+    if (!speaker) return;
+    let socialLinks: any = {};
+    try {
+      if (speaker.socialLinks) {
+        socialLinks = JSON.parse(speaker.socialLinks);
+      }
+    } catch {}
+    setEditProfileData({
+      firstName: speaker.user?.firstName || "",
+      lastName: speaker.user?.lastName || "",
+      title: speaker.user?.title || "",
+      company: speaker.user?.company || "",
+      phone: "",
+      bio: speaker.user?.bio || "",
+      presentationTitle: speaker.presentationTitle || "",
+      speakingTopics: speaker.speakingTopics || "",
+      website: socialLinks.website || "",
+      linkedIn: socialLinks.linkedIn || "",
+      twitter: socialLinks.twitter || "",
+      facebook: socialLinks.facebook || "",
+      instagram: socialLinks.instagram || "",
+    });
+    setIsEditingProfile(true);
+  };
+
   // Filter out events the speaker is already assigned to
   const availableEvents = allEvents?.filter(
     event => !speaker?.events?.some(e => e.id === event.id)
@@ -363,18 +472,24 @@ export default function SpeakerDetailPage() {
   return (
     <PortalLayout title="Admin Dashboard" navItems={adminLinks} user={user}>
       <div className="p-6 md:p-8 space-y-8">
-        <div className="flex items-center gap-4">
-          <Link href="/admin/speakers">
-            <Button variant="ghost" size="icon" data-testid="button-back-speakers">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold font-display">Speaker Profile</h1>
-            <p className="text-muted-foreground">
-              View and manage speaker details and promotional assets
-            </p>
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-4">
+            <Link href="/admin/speakers">
+              <Button variant="ghost" size="icon" data-testid="button-back-speakers">
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+            </Link>
+            <div>
+              <h1 className="text-3xl font-bold font-display">Speaker Profile</h1>
+              <p className="text-muted-foreground">
+                View and manage speaker details and promotional assets
+              </p>
+            </div>
           </div>
+          <Button onClick={openEditProfileDialog} data-testid="button-edit-speaker-profile">
+            <Pencil className="h-4 w-4 mr-2" />
+            Edit Profile
+          </Button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -816,6 +931,184 @@ export default function SpeakerDetailPage() {
           )}
           </div>
         </div>
+
+        <Dialog open={isEditingProfile} onOpenChange={setIsEditingProfile}>
+          <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Edit Speaker Profile</DialogTitle>
+              <DialogDescription>
+                Update profile information for {speaker.user?.firstName} {speaker.user?.lastName}.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-6 py-4">
+              <div>
+                <h3 className="text-sm font-semibold mb-3">Personal Info</h3>
+                <div className="grid gap-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-sp-firstName">First Name</Label>
+                      <Input
+                        id="edit-sp-firstName"
+                        value={editProfileData.firstName}
+                        onChange={(e) => setEditProfileData({ ...editProfileData, firstName: e.target.value })}
+                        data-testid="input-edit-speaker-firstname"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-sp-lastName">Last Name</Label>
+                      <Input
+                        id="edit-sp-lastName"
+                        value={editProfileData.lastName}
+                        onChange={(e) => setEditProfileData({ ...editProfileData, lastName: e.target.value })}
+                        data-testid="input-edit-speaker-lastname"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-sp-title">Title</Label>
+                      <Input
+                        id="edit-sp-title"
+                        value={editProfileData.title}
+                        onChange={(e) => setEditProfileData({ ...editProfileData, title: e.target.value })}
+                        data-testid="input-edit-speaker-title"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-sp-company">Company</Label>
+                      <Input
+                        id="edit-sp-company"
+                        value={editProfileData.company}
+                        onChange={(e) => setEditProfileData({ ...editProfileData, company: e.target.value })}
+                        data-testid="input-edit-speaker-company"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-sp-phone">Phone</Label>
+                    <Input
+                      id="edit-sp-phone"
+                      type="tel"
+                      value={editProfileData.phone}
+                      onChange={(e) => setEditProfileData({ ...editProfileData, phone: e.target.value })}
+                      data-testid="input-edit-speaker-phone"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-sp-bio">Bio</Label>
+                    <Textarea
+                      id="edit-sp-bio"
+                      value={editProfileData.bio}
+                      onChange={(e) => setEditProfileData({ ...editProfileData, bio: e.target.value })}
+                      placeholder="Brief biography..."
+                      rows={3}
+                      data-testid="input-edit-speaker-bio"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold mb-3">Speaker Info</h3>
+                <div className="grid gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-sp-presentationTitle">Presentation Title</Label>
+                    <Input
+                      id="edit-sp-presentationTitle"
+                      value={editProfileData.presentationTitle}
+                      onChange={(e) => setEditProfileData({ ...editProfileData, presentationTitle: e.target.value })}
+                      data-testid="input-edit-speaker-presentation-title"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-sp-speakingTopics">Speaking Topics</Label>
+                    <Input
+                      id="edit-sp-speakingTopics"
+                      value={editProfileData.speakingTopics}
+                      onChange={(e) => setEditProfileData({ ...editProfileData, speakingTopics: e.target.value })}
+                      data-testid="input-edit-speaker-topics"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-sp-website">Website</Label>
+                    <Input
+                      id="edit-sp-website"
+                      value={editProfileData.website}
+                      onChange={(e) => setEditProfileData({ ...editProfileData, website: e.target.value })}
+                      placeholder="https://example.com"
+                      data-testid="input-edit-speaker-website"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-sp-linkedIn">LinkedIn</Label>
+                    <Input
+                      id="edit-sp-linkedIn"
+                      value={editProfileData.linkedIn}
+                      onChange={(e) => setEditProfileData({ ...editProfileData, linkedIn: e.target.value })}
+                      placeholder="https://linkedin.com/in/username"
+                      data-testid="input-edit-speaker-linkedin"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-sp-twitter">Twitter</Label>
+                    <Input
+                      id="edit-sp-twitter"
+                      value={editProfileData.twitter}
+                      onChange={(e) => setEditProfileData({ ...editProfileData, twitter: e.target.value })}
+                      placeholder="https://twitter.com/username"
+                      data-testid="input-edit-speaker-twitter"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-sp-facebook">Facebook</Label>
+                      <Input
+                        id="edit-sp-facebook"
+                        value={editProfileData.facebook}
+                        onChange={(e) => setEditProfileData({ ...editProfileData, facebook: e.target.value })}
+                        placeholder="https://facebook.com/username"
+                        data-testid="input-edit-speaker-facebook"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-sp-instagram">Instagram</Label>
+                      <Input
+                        id="edit-sp-instagram"
+                        value={editProfileData.instagram}
+                        onChange={(e) => setEditProfileData({ ...editProfileData, instagram: e.target.value })}
+                        placeholder="https://instagram.com/username"
+                        data-testid="input-edit-speaker-instagram"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditingProfile(false)}
+                data-testid="button-cancel-edit-speaker"
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSaveProfile}
+                disabled={updateUserProfileMutation.isPending || updateSpeakerProfileMutation.isPending}
+                data-testid="button-save-edit-speaker"
+              >
+                {(updateUserProfileMutation.isPending || updateSpeakerProfileMutation.isPending) ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Save Changes"
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </PortalLayout>
   );

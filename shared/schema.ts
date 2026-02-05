@@ -72,6 +72,7 @@ export const speakers = pgTable("speakers", {
   socialLinks: text("social_links"),
   speakingTopics: text("speaking_topics"),
   isActive: boolean("is_active").default(true),
+  isFeatured: boolean("is_featured").default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -401,6 +402,28 @@ export const partnerBrandingRelations = relations(partnerBranding, ({ one }) => 
 export const insertPartnerBrandingSchema = createInsertSchema(partnerBranding).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertPartnerBranding = z.infer<typeof insertPartnerBrandingSchema>;
 export type PartnerBranding = typeof partnerBranding.$inferSelect;
+
+export const agendaItems = pgTable("agenda_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  eventId: varchar("event_id").references(() => events.id).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  startTime: text("start_time").notNull(),
+  endTime: text("end_time").notNull(),
+  speakerId: varchar("speaker_id").references(() => speakers.id),
+  sortOrder: integer("sort_order").default(0),
+  isBreak: boolean("is_break").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const agendaItemsRelations = relations(agendaItems, ({ one }) => ({
+  event: one(events, { fields: [agendaItems.eventId], references: [events.id] }),
+  speaker: one(speakers, { fields: [agendaItems.speakerId], references: [speakers.id] }),
+}));
+
+export const insertAgendaItemSchema = createInsertSchema(agendaItems).omit({ id: true, createdAt: true });
+export type InsertAgendaItem = z.infer<typeof insertAgendaItemSchema>;
+export type AgendaItem = typeof agendaItems.$inferSelect;
 
 // Calculate ticket tier based on days until event
 // Founder's Rate: 60+ days before event

@@ -67,6 +67,21 @@ Preferred communication style: Simple, everyday language.
   - Admin event form includes time input fields for both start and end times
   - Event detail page and checkout page display formatted times (e.g., "9:00 AM - 4:00 PM")
   - Time display is optional - if no time is set, dates are shown without times
+- **Event Agenda Management**: Full CRUD for event schedules
+  - `agenda_items` table stores time slots with title, description, start/end times, optional speaker assignment, break indicators, and sort order
+  - Admin event editor has "Agenda" tab for creating/editing/deleting agenda items
+  - Public event detail page shows dynamic agenda timeline when items exist, falls back to static placeholder
+  - API: GET/POST `/api/admin/events/:eventId/agenda`, PATCH/DELETE `/api/admin/agenda/:id`, GET `/api/public/events/:slug/agenda`
+- **Featured Speakers**: Admin-toggled featured speaker showcase on homepage
+  - `isFeatured` boolean field on speakers table
+  - Admin speakers page has "Featured" toggle column (Star icon)
+  - Homepage dynamically fetches featured speakers via `/api/public/featured-speakers`
+  - Shows speaker avatars, titles, companies, and event city badges when featured speakers exist
+  - Falls back to "Coming Soon" overlay with placeholder speakers when none are featured
+- **Admin Profile Editing**: Admins can edit user and speaker profiles directly
+  - Admin Users page: "Edit Profile" option in dropdown menu opens dialog for name, email, title, company, phone, bio
+  - Admin Speaker Detail page: "Edit Profile" button opens dialog with Personal Info and Speaker Info sections
+  - PATCH `/api/admin/users/:id/profile` and PATCH `/api/admin/speakers/:speakerId/profile` endpoints
 
 ### Project Structure
 ```

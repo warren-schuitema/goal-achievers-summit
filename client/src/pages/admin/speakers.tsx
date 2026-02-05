@@ -32,7 +32,8 @@ import {
   Calendar,
   Code,
   User,
-  Download
+  Download,
+  Star
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -44,6 +45,7 @@ interface SpeakerWithDetails {
   speakerCode: string;
   presentationTitle: string | null;
   isActive: boolean;
+  isFeatured: boolean;
   createdAt: string;
   user?: {
     firstName: string;
@@ -89,6 +91,29 @@ export default function AdminSpeakersPage() {
       toast({
         title: "Speaker Updated",
         description: "Speaker visibility has been updated.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const toggleFeaturedMutation = useMutation({
+    mutationFn: async ({ id, isFeatured }: { id: string; isFeatured: boolean }) => {
+      const res = await apiRequest('PATCH', `/api/admin/speakers/${id}`, { isFeatured });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/speakers-with-details'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/speakers'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/public/featured-speakers'] });
+      toast({
+        title: "Speaker Updated",
+        description: "Speaker featured status has been updated.",
       });
     },
     onError: (error: Error) => {
@@ -216,12 +241,13 @@ export default function AdminSpeakersPage() {
               <TableHead>Allocations</TableHead>
               <TableHead>Attributions</TableHead>
               <TableHead>Public</TableHead>
+              <TableHead>Featured</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredSpeakers.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                   <Mic className="h-12 w-12 mx-auto mb-4" />
                   No speakers found matching your criteria.
                 </TableCell>
@@ -275,6 +301,19 @@ export default function AdminSpeakersPage() {
                       <span className="text-sm text-muted-foreground">
                         {speaker.isActive ? "Visible" : "Hidden"}
                       </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={speaker.isFeatured}
+                        onCheckedChange={(checked) => 
+                          toggleFeaturedMutation.mutate({ id: speaker.id, isFeatured: checked })
+                        }
+                        disabled={toggleFeaturedMutation.isPending}
+                        data-testid={`switch-speaker-featured-${speaker.id}`}
+                      />
+                      <Star className={`h-4 w-4 ${speaker.isFeatured ? 'text-gold fill-gold' : 'text-muted-foreground'}`} />
                     </div>
                   </TableCell>
                 </TableRow>
