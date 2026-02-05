@@ -1,6 +1,6 @@
 import { useRoute, Link, Redirect } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -58,12 +58,14 @@ import {
   X,
   MapPin,
   Loader2,
-  Pencil
+  Pencil,
+  Camera
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { format } from "date-fns";
 import { formatDateUTC } from "@/lib/utils";
+import { useUpload } from "@/hooks/use-upload";
 
 interface SpeakerDetail {
   id: string;
@@ -148,6 +150,7 @@ export default function SpeakerDetailPage() {
     company: "",
     phone: "",
     bio: "",
+    headshotUrl: "",
     presentationTitle: "",
     speakingTopics: "",
     website: "",
@@ -156,6 +159,9 @@ export default function SpeakerDetailPage() {
     facebook: "",
     instagram: "",
   });
+  const [speakerPreviewUrl, setSpeakerPreviewUrl] = useState<string | null>(null);
+  const speakerFileInputRef = useRef<HTMLInputElement>(null);
+  const { uploadFile: uploadSpeakerPhoto, isUploading: isUploadingSpeakerPhoto } = useUpload();
 
   const { data: profile, isLoading: profileLoading } = useQuery<UserProfile>({
     queryKey: ['/api/auth/me'],
@@ -312,6 +318,7 @@ export default function SpeakerDetailPage() {
         company: editProfileData.company,
         phone: editProfileData.phone,
         bio: editProfileData.bio,
+        headshotUrl: editProfileData.headshotUrl,
       });
       await updateSpeakerProfileMutation.mutateAsync({
         presentationTitle: editProfileData.presentationTitle,
@@ -346,6 +353,7 @@ export default function SpeakerDetailPage() {
         socialLinks = JSON.parse(speaker.socialLinks);
       }
     } catch {}
+    setSpeakerPreviewUrl(null);
     setEditProfileData({
       firstName: speaker.user?.firstName || "",
       lastName: speaker.user?.lastName || "",
@@ -353,6 +361,7 @@ export default function SpeakerDetailPage() {
       company: speaker.user?.company || "",
       phone: "",
       bio: speaker.user?.bio || "",
+      headshotUrl: speaker.user?.headshotUrl || "",
       presentationTitle: speaker.presentationTitle || "",
       speakingTopics: speaker.speakingTopics || "",
       website: socialLinks.website || "",
@@ -944,6 +953,66 @@ export default function SpeakerDetailPage() {
               <div>
                 <h3 className="text-sm font-semibold mb-3">Personal Info</h3>
                 <div className="grid gap-4">
+                  <div className="flex flex-col items-center gap-3">
+                    <Avatar className="h-20 w-20" data-testid="avatar-edit-speaker">
+                      {(speakerPreviewUrl || editProfileData.headshotUrl) && (
+                        <AvatarImage
+                          src={speakerPreviewUrl || editProfileData.headshotUrl}
+                          alt={`${editProfileData.firstName} ${editProfileData.lastName}`}
+                          data-testid="img-edit-speaker-avatar"
+                        />
+                      )}
+                      <AvatarFallback className="text-xl font-semibold bg-gold/10 text-gold-dark">
+                        {editProfileData.firstName?.[0]?.toUpperCase()}{editProfileData.lastName?.[0]?.toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <input
+                      ref={speakerFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      data-testid="input-edit-speaker-photo"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 5 * 1024 * 1024) {
+                          toast({
+                            title: "File too large",
+                            description: "Please select an image under 5MB.",
+                            variant: "destructive",
+                          });
+                          return;
+                        }
+                        const result = await uploadSpeakerPhoto(file);
+                        if (result) {
+                          setSpeakerPreviewUrl(URL.createObjectURL(file));
+                          setEditProfileData((prev) => ({ ...prev, headshotUrl: result.objectPath }));
+                          toast({ title: "Photo uploaded", description: "Profile photo has been uploaded." });
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => speakerFileInputRef.current?.click()}
+                      disabled={isUploadingSpeakerPhoto}
+                      data-testid="button-change-speaker-photo"
+                    >
+                      {isUploadingSpeakerPhoto ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Uploading...
+                        </>
+                      ) : (
+                        <>
+                          <Camera className="h-4 w-4 mr-2" />
+                          Change Photo
+                        </>
+                      )}
+                    </Button>
+                  </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="edit-sp-firstName">First Name</Label>

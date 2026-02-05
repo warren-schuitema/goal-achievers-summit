@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { useUpload } from "@/hooks/use-upload";
 import { 
   Table,
   TableBody,
@@ -48,7 +50,8 @@ import {
   UserSearch,
   KeyRound,
   MoreHorizontal,
-  Pencil
+  Pencil,
+  Camera
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -72,6 +75,7 @@ interface UserData {
   createdAt: string;
   speakerId: string | null;
   isPublicSpeaker: boolean;
+  headshotUrl: string | null;
 }
 
 const roleColors: Record<string, string> = {
@@ -107,7 +111,11 @@ export default function AdminUsersPage() {
     company: "",
     title: "",
     bio: "",
+    headshotUrl: "",
   });
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { uploadFile, isUploading: isUploadingPhoto } = useUpload();
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -540,6 +548,7 @@ export default function AdminUsersPage() {
                         <DropdownMenuItem
                           onClick={() => {
                             setEditingUser(user);
+                            setPreviewUrl(null);
                             setEditFormData({
                               firstName: user.firstName,
                               lastName: user.lastName,
@@ -548,6 +557,7 @@ export default function AdminUsersPage() {
                               company: user.company || "",
                               title: user.title || "",
                               bio: "",
+                              headshotUrl: user.headshotUrl || "",
                             });
                           }}
                           data-testid={`button-edit-profile-${user.id}`}
@@ -573,7 +583,7 @@ export default function AdminUsersPage() {
         </Table>
       </Card>
 
-      <Dialog open={editingUser !== null} onOpenChange={(open) => { if (!open) setEditingUser(null); }}>
+      <Dialog open={editingUser !== null} onOpenChange={(open) => { if (!open) { setEditingUser(null); setPreviewUrl(null); } }}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Edit User Profile</DialogTitle>
@@ -582,6 +592,66 @@ export default function AdminUsersPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
+            <div className="flex flex-col items-center gap-3">
+              <Avatar className="h-20 w-20" data-testid="avatar-edit-user">
+                {(previewUrl || editFormData.headshotUrl) && (
+                  <AvatarImage
+                    src={previewUrl || editFormData.headshotUrl}
+                    alt={`${editFormData.firstName} ${editFormData.lastName}`}
+                    data-testid="img-edit-user-avatar"
+                  />
+                )}
+                <AvatarFallback className="text-xl font-semibold">
+                  {editFormData.firstName?.[0]?.toUpperCase()}{editFormData.lastName?.[0]?.toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                data-testid="input-edit-user-photo"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  if (file.size > 5 * 1024 * 1024) {
+                    toast({
+                      title: "File too large",
+                      description: "Please select an image under 5MB.",
+                      variant: "destructive",
+                    });
+                    return;
+                  }
+                  const result = await uploadFile(file);
+                  if (result) {
+                    setPreviewUrl(URL.createObjectURL(file));
+                    setEditFormData((prev) => ({ ...prev, headshotUrl: result.objectPath }));
+                    toast({ title: "Photo uploaded", description: "Profile photo has been uploaded." });
+                  }
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingPhoto}
+                data-testid="button-change-photo"
+              >
+                {isUploadingPhoto ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Uploading...
+                  </>
+                ) : (
+                  <>
+                    <Camera className="h-4 w-4 mr-2" />
+                    Change Photo
+                  </>
+                )}
+              </Button>
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="edit-firstName">First Name</Label>

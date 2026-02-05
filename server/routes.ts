@@ -4189,15 +4189,11 @@ export async function registerRoutes(
 
         return {
           id: speaker.id,
-          firstName: user.firstName,
-          lastName: user.lastName,
-          title: user.title,
-          company: user.company,
-          headshotUrl: user.headshotUrl,
-          presentationTitle: speaker.presentationTitle,
-          speakingTopics: speaker.speakingTopics,
-          socialLinks: speaker.socialLinks,
-          events: cities,
+          name: `${user.firstName} ${user.lastName}`,
+          title: user.title || "",
+          company: user.company || "",
+          imageUrl: user.headshotUrl || "",
+          eventCities: cities.map(c => `${c.city}, ${c.state}`),
         };
       });
 
