@@ -12,6 +12,7 @@ import { sendApplicationNotification, sendApplicationConfirmation, sendInvitatio
 import { syncEventDecisionsToHubSpot } from "./hubspot";
 import crypto from "crypto";
 import { registerObjectStorageRoutes, ObjectStorageService, ObjectNotFoundError } from "./replit_integrations/object_storage";
+import { seedProductionData } from "./seed-production";
 
 declare module "express-session" {
   interface SessionData {
@@ -3695,7 +3696,6 @@ export async function registerRoutes(
 
   app.post("/api/admin/seed-production", requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const { seedProductionData } = await import("./seed-production");
       const result = await seedProductionData();
       
       if (result.success) {
@@ -3774,7 +3774,6 @@ export async function registerRoutes(
       
       // Run the seed
       console.log(`[INFO] Running production bootstrap. IP: ${clientIp}`);
-      const { seedProductionData } = await import("./seed-production");
       const result = await seedProductionData();
       
       console.log(`[INFO] Bootstrap completed. Success: ${result.success}. IP: ${clientIp}`);

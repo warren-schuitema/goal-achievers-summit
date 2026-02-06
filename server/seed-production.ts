@@ -314,7 +314,9 @@ export async function seedProductionData(): Promise<{ success: boolean; message:
 }
 
 // Allow running directly from command line
-if (require.main === module) {
+// Use import.meta.url check for ESM compatibility
+import { fileURLToPath } from "url";
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   seedProductionData()
     .then(result => {
       console.log("\n" + "=".repeat(50));
