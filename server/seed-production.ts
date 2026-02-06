@@ -313,20 +313,3 @@ export async function seedProductionData(): Promise<{ success: boolean; message:
   }
 }
 
-// Allow running directly from command line
-// Use import.meta.url check for ESM compatibility
-import { fileURLToPath } from "url";
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  seedProductionData()
-    .then(result => {
-      console.log("\n" + "=".repeat(50));
-      console.log(result.message);
-      console.log("=".repeat(50));
-      result.details.forEach(d => console.log("  - " + d));
-      process.exit(result.success ? 0 : 1);
-    })
-    .catch(err => {
-      console.error("Fatal error:", err);
-      process.exit(1);
-    });
-}
