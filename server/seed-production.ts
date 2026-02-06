@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { users, events, speakers, eventSpeakers } from "@shared/schema";
+import { users, events, speakers, eventSpeakers, agendaItems } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
@@ -139,6 +139,25 @@ const ADMIN_USERS = [
   },
 ];
 
+const AGENDA_TEMPLATE = [
+  { sortOrder: 0, startTime: "09:00", endTime: "09:20", title: "Welcome to the Goal Achievers Movement", description: "Opening, purpose, and tone-setting", isBreak: false },
+  { sortOrder: 1, startTime: "09:20", endTime: "09:45", title: "The Power of Vision: Seeing Before Doing", description: "Clarifying vision and direction", isBreak: false },
+  { sortOrder: 2, startTime: "09:45", endTime: "10:10", title: "The Heart Behind the Goal", description: "Exploring motivation and internal barriers", isBreak: false },
+  { sortOrder: 3, startTime: "10:10", endTime: "10:35", title: "Identity Before Achievement", description: "Becoming before doing", isBreak: false },
+  { sortOrder: 4, startTime: "10:35", endTime: "10:55", title: "Break", description: "Networking and refreshments", isBreak: true },
+  { sortOrder: 5, startTime: "10:55", endTime: "11:20", title: "Breaking Internal Barriers", description: "Releasing fear, comparison, and limiting beliefs", isBreak: false },
+  { sortOrder: 6, startTime: "11:20", endTime: "11:50", title: "From Setbacks to Breakthroughs", description: "Panel discussion on resilience and growth", isBreak: false },
+  { sortOrder: 7, startTime: "11:50", endTime: "12:00", title: "Guided Integration", description: "Personal reflection and alignment", isBreak: false },
+  { sortOrder: 8, startTime: "12:00", endTime: "13:00", title: "Lunch & Connection", description: "Networking and meals", isBreak: true },
+  { sortOrder: 9, startTime: "13:00", endTime: "13:25", title: "Choosing the Right Goal", description: "Aligning focus and purpose", isBreak: false },
+  { sortOrder: 10, startTime: "13:25", endTime: "13:50", title: "Turning Vision into a Plan", description: "Creating a 90-day action map", isBreak: false },
+  { sortOrder: 11, startTime: "13:50", endTime: "14:10", title: "Break", description: "Networking and refreshments", isBreak: true },
+  { sortOrder: 12, startTime: "14:10", endTime: "14:35", title: "Courage to Act Before You're Ready", description: "Faith-filled action and initiative", isBreak: false },
+  { sortOrder: 13, startTime: "14:35", endTime: "15:05", title: "Activation Workshop", description: "From intention to commitment", isBreak: false },
+  { sortOrder: 14, startTime: "15:05", endTime: "15:40", title: "The Journey Continues", description: "The power of the mastermind", isBreak: false },
+  { sortOrder: 15, startTime: "15:40", endTime: "16:00", title: "Commissioning Moment", description: "Declaration, celebration, and group photo", isBreak: false },
+];
+
 const SPEAKER_USER = {
   email: "warren@matchless-marketing.com",
   firstName: "Warren",
@@ -254,6 +273,28 @@ export async function seedProductionData(): Promise<{ success: boolean; message:
         details.push(`Assigned speaker to: ${event.name}`);
       } else {
         details.push(`Speaker already assigned to: ${event.name}`);
+      }
+    }
+
+    // 6. Seed Agenda Items for all events
+    const allEventsForAgenda = await db.select().from(events);
+    for (const event of allEventsForAgenda) {
+      if (event.eventType === "online") continue;
+      const existingAgenda = await db.select({ id: agendaItems.id }).from(agendaItems).where(eq(agendaItems.eventId, event.id)).limit(1);
+      if (existingAgenda.length === 0) {
+        const itemsToInsert = AGENDA_TEMPLATE.map(item => ({
+          eventId: event.id,
+          title: item.title,
+          description: item.description,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          sortOrder: item.sortOrder,
+          isBreak: item.isBreak,
+        }));
+        await db.insert(agendaItems).values(itemsToInsert);
+        details.push(`Seeded ${itemsToInsert.length} agenda items for: ${event.name}`);
+      } else {
+        details.push(`Agenda already exists for: ${event.name}`);
       }
     }
 
