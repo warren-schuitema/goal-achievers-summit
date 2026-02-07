@@ -1,6 +1,9 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { db } from "./db";
+import { eventSpeakers } from "@shared/schema";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { 
   insertApplicationSchema, insertUserSchema, adminCreateUserSchema,
@@ -1237,14 +1240,14 @@ export async function registerRoutes(
       // Get speaker's user info for promo code generation
       const user = await storage.getUser(speaker.userId);
       
-      // Generate unique promo code: SPEAKERNAME-EVENTSLUG-YEAR
-      // Format: First initial + last name (or speaker code as fallback) + event slug + year
+      // Generate unique promo code: FIRSTINITIALLASTNAME-CITY-YEAR
+      // Format: First initial of first name + full last name - CITY - YEAR (e.g., PTAYLOR-PHOENIX-2026)
       const speakerName = user 
         ? `${user.firstName?.charAt(0) || ''}${user.lastName || ''}`.toUpperCase().replace(/[^A-Z]/g, '')
         : speaker.speakerCode.toUpperCase();
       const eventYear = new Date(event.startDate).getFullYear();
-      const eventSlugClean = event.slug.toUpperCase().replace(/-/g, '');
-      const promoCode = `${speakerName}-${eventSlugClean}-${eventYear}`;
+      const cityPart = event.slug.replace(/-\d{4}$/, '').toUpperCase();
+      const promoCode = `${speakerName}-${cityPart}-${eventYear}`;
       
       // Set max redemptions: 25 for Orlando (main event), 15 for regional
       const maxRedemptions = event.type === 'main' ? 25 : 15;
@@ -4303,6 +4306,38 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating speaker profile:", error);
       res.status(500).json({ error: "Failed to update speaker profile" });
+    }
+  });
+
+  // Admin endpoint to fix promo code formatting in the database
+  app.post("/api/admin/fix-promo-codes", requireRole("admin"), async (req: Request, res: Response) => {
+    try {
+      const allAssignments = await db.select().from(eventSpeakers).where(sql`promo_code IS NOT NULL`);
+      let fixed = 0;
+      const changes: Array<{ id: string; oldCode: string; newCode: string }> = [];
+
+      for (const assignment of allAssignments) {
+        if (!assignment.promoCode) continue;
+        // Fix: ensure all uppercase, and fix city part (remove year from city if present)
+        let code = assignment.promoCode;
+        // Normalize: UPPER the whole thing first
+        let newCode = code.toUpperCase();
+        // Fix patterns like PTAYLOR-CHICAGO2026-2026 → PTAYLOR-CHICAGO-2026
+        newCode = newCode.replace(/^([A-Z]+)-([A-Z]+)\d{4}-(\d{4})$/, '$1-$2-$3');
+
+        if (newCode !== code) {
+          await db.update(eventSpeakers)
+            .set({ promoCode: newCode })
+            .where(eq(eventSpeakers.id, assignment.id));
+          changes.push({ id: assignment.id, oldCode: code, newCode });
+          fixed++;
+        }
+      }
+
+      res.json({ message: `Fixed ${fixed} promo codes`, changes });
+    } catch (error) {
+      console.error("Error fixing promo codes:", error);
+      res.status(500).json({ error: "Failed to fix promo codes" });
     }
   });
 
