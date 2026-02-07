@@ -179,9 +179,31 @@ export default function DashboardPage({ profile }: DashboardProps) {
           Copy Tracking Code
         </Button>
 
-        <div className="space-y-2">
-          <p className="text-sm text-muted-foreground">Your Speaker Promo Code - Instruct users to use during checkout:</p>
-          <p className="font-semibold text-lg font-mono text-gold-dark dark:text-gold">GA{profile.user.firstName}{profile.user.lastName}</p>
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Your Speaker Promo Codes - Instruct users to use during checkout:</p>
+          {stats?.promoCodeStats && stats.promoCodeStats.length > 0 ? (
+            <div className="space-y-2">
+              {stats.promoCodeStats.map((pc) => (
+                <div key={pc.promoCode} className="flex items-center justify-between gap-4 flex-wrap">
+                  <div className="flex items-center gap-3">
+                    <p className="font-semibold text-lg font-mono text-gold-dark dark:text-gold" data-testid={`text-promo-code-${pc.eventSlug}`}>{pc.promoCode}</p>
+                    <Badge variant="secondary" className="text-xs">{pc.eventName}</Badge>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copyToClipboard(pc.promoCode, `Promo code for ${pc.eventName}`)}
+                    data-testid={`button-copy-promo-${pc.eventSlug}`}
+                  >
+                    <Copy className="h-3 w-3 mr-1" />
+                    Copy
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-sm">No promo codes assigned yet. Codes are created when you are added to events.</p>
+          )}
         </div>
       </Card>
 
