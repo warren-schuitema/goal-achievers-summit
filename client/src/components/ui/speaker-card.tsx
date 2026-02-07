@@ -1,4 +1,4 @@
-import { Linkedin, Twitter } from "lucide-react";
+import { Globe, Facebook, Linkedin, Youtube } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface SpeakerCardProps {
@@ -10,6 +10,27 @@ interface SpeakerCardProps {
   bio?: string;
   linkedIn?: string;
   twitter?: string;
+  socialLinks?: {
+    website?: string;
+    facebook?: string;
+    linkedIn?: string;
+    youtube?: string;
+  };
+}
+
+function SocialIcon({ url, Icon, label, testId }: { url: string; Icon: any; label: string; testId: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-muted-foreground hover:text-foreground transition-colors"
+      title={label}
+      data-testid={testId}
+    >
+      <Icon className="h-4 w-4" />
+    </a>
+  );
 }
 
 export function SpeakerCard({
@@ -19,8 +40,7 @@ export function SpeakerCard({
   company,
   imageUrl,
   bio,
-  linkedIn,
-  twitter,
+  socialLinks,
 }: SpeakerCardProps) {
   const initials = name
     .split(" ")
@@ -28,6 +48,10 @@ export function SpeakerCard({
     .join("")
     .toUpperCase()
     .slice(0, 2);
+
+  const hasLinks = socialLinks && (
+    socialLinks.website || socialLinks.facebook || socialLinks.linkedIn || socialLinks.youtube
+  );
 
   return (
     <div
@@ -41,30 +65,6 @@ export function SpeakerCard({
             {initials}
           </AvatarFallback>
         </Avatar>
-        <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          {linkedIn && (
-            <a
-              href={linkedIn}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-1.5 rounded-full bg-background shadow-md hover:bg-muted transition-colors"
-              data-testid={`link-speaker-linkedin-${id}`}
-            >
-              <Linkedin className="h-3.5 w-3.5" />
-            </a>
-          )}
-          {twitter && (
-            <a
-              href={twitter}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-1.5 rounded-full bg-background shadow-md hover:bg-muted transition-colors"
-              data-testid={`link-speaker-twitter-${id}`}
-            >
-              <Twitter className="h-3.5 w-3.5" />
-            </a>
-          )}
-        </div>
       </div>
       <div className="space-y-1">
         <h3 className="font-semibold text-lg">{name}</h3>
@@ -73,6 +73,22 @@ export function SpeakerCard({
           <p className="text-xs text-muted-foreground/70">{company}</p>
         )}
       </div>
+      {hasLinks && (
+        <div className="flex items-center gap-3" data-testid={`speaker-social-links-${id}`}>
+          {socialLinks.website && (
+            <SocialIcon url={socialLinks.website} Icon={Globe} label="Website" testId={`link-speaker-website-${id}`} />
+          )}
+          {socialLinks.facebook && (
+            <SocialIcon url={socialLinks.facebook} Icon={Facebook} label="Facebook" testId={`link-speaker-facebook-${id}`} />
+          )}
+          {socialLinks.linkedIn && (
+            <SocialIcon url={socialLinks.linkedIn} Icon={Linkedin} label="LinkedIn" testId={`link-speaker-linkedin-${id}`} />
+          )}
+          {socialLinks.youtube && (
+            <SocialIcon url={socialLinks.youtube} Icon={Youtube} label="YouTube" testId={`link-speaker-youtube-${id}`} />
+          )}
+        </div>
+      )}
       {bio && (
         <p className="text-sm text-muted-foreground line-clamp-3 max-w-xs">
           {bio}

@@ -96,6 +96,12 @@ interface ParticipantData {
     bio: string;
     headshotUrl: string;
     presentationTitle: string;
+    socialLinks?: {
+      website?: string;
+      facebook?: string;
+      linkedIn?: string;
+      youtube?: string;
+    } | null;
   }[];
   exhibitors: {
     id: string;
@@ -571,7 +577,7 @@ export default function EventDetailPage() {
                             {item.description}
                           </p>
                         )}
-                        {item.speakerName && (
+                        {item.speakerName ? (
                           <div className="flex items-center gap-2 mt-2" data-testid={`agenda-speaker-${item.id}`}>
                             <Avatar className="h-6 w-6">
                               <AvatarFallback className="text-xs bg-gold/10 text-gold-dark">
@@ -582,6 +588,15 @@ export default function EventDetailPage() {
                             {item.speakerTitle && (
                               <span className="text-sm text-muted-foreground">· {item.speakerTitle}</span>
                             )}
+                          </div>
+                        ) : !item.isBreak && (
+                          <div className="flex items-center gap-2 mt-2" data-testid={`agenda-speaker-tba-${item.id}`}>
+                            <Avatar className="h-6 w-6">
+                              <AvatarFallback className="text-xs bg-muted text-muted-foreground">
+                                ?
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="text-sm text-muted-foreground italic">Speaker TBA</span>
                           </div>
                         )}
                       </div>
@@ -646,6 +661,7 @@ export default function EventDetailPage() {
                   company={speaker.company}
                   imageUrl={speaker.headshotUrl}
                   bio={speaker.bio}
+                  socialLinks={speaker.socialLinks || undefined}
                 />
               ))}
             </div>

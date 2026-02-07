@@ -608,6 +608,14 @@ export async function registerRoutes(
         const speaker = allSpeakers.find(s => s.id === speakerId);
         if (!speaker || !speaker.isActive) return null;
         const user = allUsers.find(u => u.id === speaker.userId);
+        let parsedSocialLinks = null;
+        if (speaker.socialLinks) {
+          try {
+            parsedSocialLinks = JSON.parse(speaker.socialLinks);
+          } catch (e) {
+            parsedSocialLinks = null;
+          }
+        }
         return {
           id: speaker.id,
           name: user ? `${user.firstName} ${user.lastName}` : 'Unknown',
@@ -616,6 +624,7 @@ export async function registerRoutes(
           bio: user?.bio || '',
           headshotUrl: user?.headshotUrl || '',
           presentationTitle: speaker.presentationTitle || '',
+          socialLinks: parsedSocialLinks,
         };
       }).filter(Boolean);
 
@@ -4186,6 +4195,15 @@ export async function registerRoutes(
           .filter(Boolean)
           .map(e => ({ id: e!.id, city: e!.city, state: e!.state, slug: e!.slug }));
 
+        let parsedSocialLinks = null;
+        if (speaker.socialLinks) {
+          try {
+            parsedSocialLinks = JSON.parse(speaker.socialLinks);
+          } catch (e) {
+            parsedSocialLinks = null;
+          }
+        }
+
         return {
           id: speaker.id,
           name: `${user.firstName} ${user.lastName}`,
@@ -4193,6 +4211,7 @@ export async function registerRoutes(
           company: user.company || "",
           imageUrl: user.headshotUrl || "",
           eventCities: cities.map(c => `${c.city}, ${c.state}`),
+          socialLinks: parsedSocialLinks,
         };
       });
 
@@ -4224,10 +4243,15 @@ export async function registerRoutes(
         }
       }
 
-      const result = items.map(item => ({
-        ...item,
-        speaker: item.speakerId ? speakerMap.get(item.speakerId) || null : null,
-      }));
+      const result = items.map(item => {
+        const speaker = item.speakerId ? speakerMap.get(item.speakerId) || null : null;
+        return {
+          ...item,
+          speaker,
+          speakerName: speaker ? `${speaker.firstName} ${speaker.lastName}` : null,
+          speakerTitle: speaker?.title || null,
+        };
+      });
 
       res.json(result);
     } catch (error) {

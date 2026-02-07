@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Target, Users, Lightbulb, Award, Mic, Calendar, MapPin } from "lucide-react";
+import { ArrowRight, Target, Users, Lightbulb, Award, Mic, Calendar, MapPin, Globe, Facebook, Linkedin, Youtube } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MainLayout } from "@/components/layout/main-layout";
 import { EventCard } from "@/components/ui/event-card";
@@ -77,6 +77,12 @@ interface FeaturedSpeaker {
   company: string;
   imageUrl: string;
   eventCities: string[];
+  socialLinks?: {
+    website?: string;
+    facebook?: string;
+    linkedIn?: string;
+    youtube?: string;
+  } | null;
 }
 
 const placeholderSpeakers = [
@@ -231,6 +237,30 @@ export default function HomePage() {
                         <p className="text-xs text-muted-foreground/70">{speaker.company}</p>
                       )}
                     </div>
+                    {speaker.socialLinks && (speaker.socialLinks.website || speaker.socialLinks.facebook || speaker.socialLinks.linkedIn || speaker.socialLinks.youtube) && (
+                      <div className="flex items-center gap-3">
+                        {speaker.socialLinks.website && (
+                          <a href={speaker.socialLinks.website} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground transition-colors" title="Website" data-testid={`link-featured-speaker-website-${speaker.id}`}>
+                            <Globe className="h-4 w-4" />
+                          </a>
+                        )}
+                        {speaker.socialLinks.facebook && (
+                          <a href={speaker.socialLinks.facebook} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground transition-colors" title="Facebook" data-testid={`link-featured-speaker-facebook-${speaker.id}`}>
+                            <Facebook className="h-4 w-4" />
+                          </a>
+                        )}
+                        {speaker.socialLinks.linkedIn && (
+                          <a href={speaker.socialLinks.linkedIn} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground transition-colors" title="LinkedIn" data-testid={`link-featured-speaker-linkedin-${speaker.id}`}>
+                            <Linkedin className="h-4 w-4" />
+                          </a>
+                        )}
+                        {speaker.socialLinks.youtube && (
+                          <a href={speaker.socialLinks.youtube} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground transition-colors" title="YouTube" data-testid={`link-featured-speaker-youtube-${speaker.id}`}>
+                            <Youtube className="h-4 w-4" />
+                          </a>
+                        )}
+                      </div>
+                    )}
                     {speaker.eventCities.length > 0 && (
                       <div className="flex flex-wrap justify-center gap-1">
                         {speaker.eventCities.map((city) => (
