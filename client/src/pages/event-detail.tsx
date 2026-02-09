@@ -294,8 +294,8 @@ export default function EventDetailPage() {
   const endTimeDisplay = formatTimeForDisplay(event.endTime);
   const timeDisplay = startTimeDisplay 
     ? endTimeDisplay 
-      ? `${startTimeDisplay} - ${endTimeDisplay}` 
-      : startTimeDisplay
+      ? `${startTimeDisplay} - ${endTimeDisplay}${isOnline ? ' EST' : ''}` 
+      : `${startTimeDisplay}${isOnline ? ' EST' : ''}`
     : null;
 
   // Determine current price based on tier
@@ -607,7 +607,7 @@ export default function EventDetailPage() {
             </Card>
           </div>
         </section>
-      ) : (
+      ) : !isOnline && (
         <section className="py-16 md:py-24 bg-muted/30">
           <div className="max-w-4xl mx-auto px-6 md:px-8">
             <SectionHeader

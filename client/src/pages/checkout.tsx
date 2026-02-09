@@ -307,9 +307,10 @@ export default function Checkout() {
               <div className="bg-muted/50 rounded-lg p-4 mb-6 text-left">
                 <p className="font-medium">{event.name}</p>
                 <p className="text-sm text-muted-foreground">
-                  {event.city}, {event.state} • {formatDateUTC(event.startDate)}
+                  {isOnlineEvent ? "Online Webinar" : `${event.city}, ${event.state}`} • {formatDateUTC(event.startDate)}
                   {event.startTime && ` at ${formatTimeForDisplay(event.startTime)}`}
                   {event.startTime && event.endTime && ` - ${formatTimeForDisplay(event.endTime)}`}
+                  {isOnlineEvent && event.startTime && ' EST'}
                 </p>
               </div>
               <div className="flex gap-3 justify-center">
@@ -560,6 +561,7 @@ export default function Checkout() {
                       {formatDateUTC(event.startDate, "weekdayFull")}
                       {event.startTime && ` at ${formatTimeForDisplay(event.startTime)}`}
                       {event.startTime && event.endTime && ` - ${formatTimeForDisplay(event.endTime)}`}
+                      {isOnlineEvent && event.startTime && ' EST'}
                     </span>
                   </div>
                   {!isOnlineEvent && event.venue && (
